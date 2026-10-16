@@ -1,0 +1,8 @@
+{
+  "build": {
+    "developmentClient": {},
+    "releaseClient": {},
+    "production": {}
+  },
+  "submit": {}
+}
