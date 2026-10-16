@@ -1,5 +1,9 @@
 {
   "build": {
+    "dev": {
+      "distribution": "internal"
+    },
+    "development": {},
     "developmentClient": {},
     "releaseClient": {},
     "production": {}
