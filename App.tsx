@@ -36,6 +36,7 @@ import {
   type ChatConfig,
   type ChatResponse,
 } from './src/api';
+import { useT, setLang, loadLang, fmt, getLang, type Lang } from './src/i18n';
 
 // ─── Message de conversation ──────────────────────────
 interface Msg {
@@ -62,6 +63,7 @@ function ConfigScreen({
   const [baseUrl, setBaseUrl] = useState(config.baseUrl);
   const [apiKey, setApiKey] = useState(config.apiKey);
   const [voices, setVoices] = useState<string[]>([]);
+  const t = useT();
 
   // Liste des voix TTS disponibles (silencieux si le serveur est injoignable)
   useEffect(() => {
@@ -72,25 +74,25 @@ function ConfigScreen({
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>⚙️ Configuration</Text>
-      <Text style={styles.subtitle}>Connexion au serveur ui-pro local</Text>
+      <Text style={styles.title}>{t.configTitle}</Text>
+      <Text style={styles.subtitle}>{t.configSubtitle}</Text>
 
       <TextInput
         style={styles.input}
-        placeholder="URL du serveur (ex: http://192.168.0.50:8000)"
+        placeholder={t.serverPlaceholder}
         value={baseUrl}
         onChangeText={setBaseUrl}
         autoCapitalize="none"
         autoFocus
       />
-      <Text style={styles.hint}>Emulateur Android : http://10.0.2.2:8000 — Device physique : IP LAN du PC (ex: http://192.168.0.50:8000)</Text>
+      <Text style={styles.hint}>{t.serverHint}</Text>
       {baseUrl.trim() !== '' && !baseUrl.includes('https://') && (
-        <Text style={styles.hintWarn}>⚠ Connexion non chiffrée (HTTP) — LAN/dev uniquement. Exposer hors LAN : HTTPS ou tunnel.</Text>
+        <Text style={styles.hintWarn}>{t.httpWarning}</Text>
       )}
 
       <TextInput
         style={[styles.input, { height: 44 }]}
-        placeholder="Clé API (x-api-key)"
+        placeholder={t.apiKeyPlaceholder}
         secureTextEntry
         value={apiKey}
         onChangeText={setApiKey}
@@ -98,7 +100,7 @@ function ConfigScreen({
 
       {voices.length > 0 && (
         <>
-          <Text style={styles.voiceTitle}>Voix TTS</Text>
+          <Text style={styles.voiceTitle}>{t.voicesTitle}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.voiceRow}>
             {voices.map((v) => (
               <TouchableOpacity
@@ -112,20 +114,35 @@ function ConfigScreen({
           </ScrollView>
         </>
       )}
+
+      <Text style={styles.voiceTitle}>{t.languageTitle}</Text>
+      <View style={styles.langRow}>
+        {(['fr', 'en'] as Lang[]).map((l) => (
+          <TouchableOpacity
+            key={l}
+            onPress={() => setLang(l)}
+            style={[styles.voiceChip, getLang() === l ? styles.voiceChipActive : {}]}
+          >
+            <Text style={getLang() === l ? styles.voiceChipTextActive : styles.voiceChipText}>
+              {l.toUpperCase()}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
       <TouchableOpacity
       onPress={() => {
         // Normalisation de l'URL (M3) : éviter double slash / URL relative
-        const t = baseUrl.trim().replace(/\/+$/, '');
-        const url = /^https?:\/\//.test(t) ? t : `http://${t}`;
+        const u = baseUrl.trim().replace(/\/+$/, '');
+        const url = /^https?:\/\//.test(u) ? u : `http://${u}`;
         if (!/^https?:\/\/[^\s]+:\d+$/.test(url)) {
-          alert('URL invalide — format attendu : http://192.168.0.50:8000');
+          alert(t.urlInvalid);
           return;
         }
         onSave({ baseUrl: url, apiKey: apiKey });
       }}
       style={styles.btnPrimary}
     >
-        <Text style={styles.btnText}>💾 Enregistrer & Connecter</Text>
+        <Text style={styles.btnText}>{t.saveConnect}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -141,6 +158,7 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [showConfig, setShowConfig] = useState(true);
   const [voice, setVoice] = useState<string | undefined>(undefined);
+  const t = useT();
 
   // Refs audio (pas de state -> pas de re-render)
   const audioPlayerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
@@ -158,8 +176,9 @@ export default function App() {
     }
   }, [messages.length]);
 
-  // Charge la config persistée à l'ouverture
+  // Charge la config + la langue persistée à l'ouverture
   useEffect(() => {
+    loadLang();
     loadConfig().then((c) => {
       setConfig(c);
       if (c.baseUrl !== DEFAULT_CONFIG.baseUrl || c.apiKey) {
@@ -262,11 +281,13 @@ export default function App() {
     } catch (e: any) {
       if (reqId === tssReqIdRef.current) {
         setMessages((prev) => prev.map((m) => m.id === msg.id ? { ...m, playing: false } : m));
-        Alert.alert('Lecture vocale', `Lecture impossible : ${e?.message || 'erreur inconnue'}`);
+        Alert.alert(t.ttsErrorTitle, fmt(t.ttsErrorBody, { msg: e?.message || t.genericError }));
       }
       console.warn('TTS error', e?.message);
     }
-  }, [config, voice]);
+  }, [config, voice, t]);
+
+  // Envoi d'un message de chat
 
   // Envoi d'un message de chat
   const send = useCallback(async () => {
@@ -282,15 +303,15 @@ export default function App() {
       let result = res.result || res.error;
       if (!result) {
         console.warn('Réponse chat vide', { status: res.status });
-        result = '(réponse vide)';
+        result = t.emptyResponse;
       }
       setMessages((prev) => [...prev, { id: `${Date.now().toString(36)}-${++msgSeqRef.current}`, role: 'assistant', content: result }]);
     } catch (e: any) {
-      setMessages((prev) => [...prev, { id: `${Date.now().toString(36)}-${++msgSeqRef.current}`, role: 'assistant', content: `❌ ${e.message || 'Erreur'}` }]);
+      setMessages((prev) => [...prev, { id: `${Date.now().toString(36)}-${++msgSeqRef.current}`, role: 'assistant', content: `❌ ${e.message || t.genericError}` }]);
     } finally {
       setLoading(false);
     }
-  }, [input, loading, config]);
+  }, [input, loading, config, t]);
 
   // Cleanup audio à la fermeture
   useEffect(() => {
@@ -353,10 +374,10 @@ export default function App() {
         {messages.length > 0 && (
           <TouchableOpacity
             onPress={() =>
-              Alert.alert('Effacer la conversation', 'Supprimer tout l\'historique ?', [
-                { text: 'Annuler', style: 'cancel' },
+              Alert.alert(t.clearTitle, t.clearMessage, [
+                { text: t.cancel, style: 'cancel' },
                 {
-                  text: 'Effacer',
+                  text: t.clear,
                   style: 'destructive',
                   onPress: () => {
                     clearMessages();
@@ -374,7 +395,7 @@ export default function App() {
         {healthOk !== null && (
           <View style={styles.statusPill}>
             <View style={[styles.statusDot, healthOk ? styles.dotOk : styles.dotBad]} />
-            <Text style={styles.statusText}>{healthOk ? 'Connecté' : 'Hors ligne'}</Text>
+            <Text style={styles.statusText}>{healthOk ? t.connected : t.offline}</Text>
           </View>
         )}
       </View>
@@ -388,7 +409,7 @@ export default function App() {
         keyboardShouldPersistTaps="always"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#7c3aed']} tintColor="#7c3aed" />}
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
-        ListEmptyComponent={<Text style={styles.emptyText}>Envoie ton premier message pour démarrer…</Text>}
+        ListEmptyComponent={<Text style={styles.emptyText}>{t.emptyHistory}</Text>}
         ListFooterComponent={loading ? (
           <View style={styles.loadingRow}>
             <ActivityIndicator size="large" color="#7c3aed" />
@@ -411,7 +432,7 @@ export default function App() {
                     <Text style={styles.tssIcon}>🔊</Text>
                   )}
                 </View>
-                <Text style={styles.tssLabel} numberOfLines={1}>Lecture vocale</Text>
+                <Text style={styles.tssLabel} numberOfLines={1}>{t.speakAloud}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -424,7 +445,7 @@ export default function App() {
           style={styles.inputField}
           value={input}
           onChangeText={setInput}
-          placeholder="Parle à UI Pro..."
+          placeholder={t.inputPlaceholder}
         />
         <TouchableOpacity
           onPress={send}
@@ -497,6 +518,7 @@ const styles = StyleSheet.create({
   loadingRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
   voiceTitle: { fontSize: 14, fontWeight: '600', color: '#1e293b', paddingHorizontal: 24, marginBottom: 8 },
   voiceRow: { gap: 8, paddingHorizontal: 24, marginBottom: 16 },
+  langRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 24, marginBottom: 16 },
   voiceChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0' },
   voiceChipActive: { backgroundColor: '#7c3aed', borderColor: '#7c3aed' },
   voiceChipText: { color: '#475569', fontSize: 13 },
