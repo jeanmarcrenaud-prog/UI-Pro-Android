@@ -27,27 +27,6 @@ import {
   type ChatResponse,
 } from './src/api';
 
-// ─── Convertir un WAV (ArrayBuffer) en base64 (pur JS, sans btoa) ──
-function arrayBufferToBase64(data: ArrayBuffer): string {
-  const bytes = new Uint8Array(data);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  // Base64 encodeur pur (compatible React Native)
-  const table = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  let result = '';
-  for (let i = 0; i < binary.length; i += 3) {
-    const c1 = binary.charCodeAt(i);
-    const c2 = binary.charCodeAt(i + 1);
-    const c3 = binary.charCodeAt(i + 2);
-    result += table[(c1 >> 2)] + table[((c1 & 0x03) << 4) + (c2 ? (c2 >> 4) : 0)];
-    result += table[((c2 ? c2 : 0) & 0x0F) << 2] + (c3 ? table[(c3 >> 6)] : '=');
-    result += c3 ? table[c3 & 0x3F] : '=';
-  }
-  return result;
-}
-
 // ─── Message de conversation ──────────────────────────
 interface Msg {
   id: string;
@@ -91,7 +70,19 @@ function ConfigScreen({
         onChangeText={setApiKey}
       />
 
-      <TouchableOpacity onPress={() => onSave({ baseUrl, apiKey })} style={styles.btnPrimary}>
+      <TouchableOpacity
+      onPress={() => {
+        // Normalisation de l'URL (M3) : éviter double slash / URL relative
+        const t = baseUrl.trim().replace(/\/+$/, '');
+        const url = /^https?:\/\//.test(t) ? t : `http://${t}`;
+        if (!/^https?:\/\/[^\s]+:\d+$/.test(url)) {
+          alert('URL invalide — format attendu : http://192.168.0.50:8000');
+          return;
+        }
+        onSave({ baseUrl: url, apiKey: apiKey });
+      }}
+      style={styles.btnPrimary}
+    >
         <Text style={styles.btnText}>💾 Enregistrer & Connecter</Text>
       </TouchableOpacity>
     </View>
@@ -137,8 +128,8 @@ export default function App() {
   const playTss = useCallback(async (msg: Msg) => {
     // Stop le son en cours
     if (audioRef.current) {
-      try { audioRef.current.stop(); } catch {}
-      try { audioRef.current.release(); } catch {}
+      try { await audioRef.current.stopAsync(); } catch {}
+      try { await audioRef.current.unloadAsync(); } catch {}
       audioRef.current = null;
     }
 
@@ -149,15 +140,18 @@ export default function App() {
       if (!buf || buf.byteLength < 8) throw new Error('WAV vide');
 
       // Écrire le WAV en fichier temp (expo-av n'accepte que file path / URL réseau sur Android)
-      const dir = FS.Paths.document;
-      if (!dir) throw new Error('documentDirectory indisponible');
+      const dir = FS.Paths.cache;
 
       const file = new FS.File(dir, `mario_tss_${Date.now()}.wav`);
       tempFileRef.current = file;
 
-      // Écrire en base64 (expo-file-system new API : écrit les vrais bytes binaires)
-      const base64 = arrayBufferToBase64(buf);
-      await file.write(base64, { encoding: 'base64' });
+      // Écrire en bytes binaires directs (expo-file-system : Uint8Array = vrai WAV)
+      const wavBytes = new Uint8Array(buf);
+      // Vérification du magic RIFF/WAV (une réponse JSON en 200 ne doit pas être écrite en .wav)
+      if (wavBytes.byteLength < 12 || new TextDecoder().decode(wavBytes.subarray(0, 4)) !== 'RIFF') {
+        throw new Error('Réponse TTS non-WAV');
+      }
+      await file.write(wavBytes);
 
       // Créer le sound et lancer la lecture (listener unique = fin du son)
       const { Audio } = AudioExp;
@@ -165,7 +159,7 @@ export default function App() {
         { uri: file.uri },
         undefined,
         (state: any) => {
-          if (state.didJustFinished || state.didJustPaused) {
+          if (state.didJustFinish || state.didJustPaused) {
             setMessages((prev) => prev.map((m) => m.id === msg.id ? { ...m, playing: false } : m));
             // Cleanup du fichier temp après la fin
             if (tempFileRef.current && tempFileRef.current.uri === file.uri) {
@@ -207,8 +201,8 @@ export default function App() {
   useEffect(() => {
     return () => {
       if (audioRef.current) {
-        try { audioRef.current.stop(); } catch {}
-        try { audioRef.current.release(); } catch {}
+        try { audioRef.current.stopAsync(); } catch {}
+        try { audioRef.current.unloadAsync(); } catch {}
         audioRef.current = null;
       }
       if (tempFileRef.current) {

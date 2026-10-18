@@ -13,11 +13,6 @@
     "android": {
       "package": "com.jm.ui_pro",
       "versionCode": 1,
-      "usesCleartextTraffic": true,
-      "permissions": [
-        "INTERNET",
-        "ACCESS_NETWORK_STATE"
-      ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -31,9 +26,12 @@
     },
     "extra": {
       "eas": {
-        "projectId": "eeda8c9f-558c-42e5-975c-596d997fdafa"
+        "projectId": "eeda8c9f-558c-42e5-975c-596d-997fdafa"
       }
     },
-    "owner": "nerost"
+    "owner": "nerost",
+    "plugins": [
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true, "permissions": ["INTERNET", "ACCESS_NETWORK_STATE"] } }]
+    ]
   }
 }
