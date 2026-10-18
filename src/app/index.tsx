@@ -1,4 +1,4 @@
-// ─── UI Pro Android Client (Expo) ────────────────────
+// ─── UI Pro — écran Chat (route /) ────────────────────
 // Copilot local : chat avec le backend ui-pro + lecture vocale TTS
 // Lecture audio : expo-audio (SDK 57) — le WAV 22050 Hz du backend est écrit
 // en fichier temp (expo-file-system), lu via createAudioPlayer.
@@ -6,20 +6,19 @@
 import {
   Alert,
   AppState,
-  StatusBar,
   StyleSheet,
   Text,
   View,
   TextInput,
   TouchableOpacity,
   FlatList,
-  ScrollView,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
 } from 'react-native';
 import { useEffect, useState, useRef, useCallback } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
 
@@ -27,17 +26,15 @@ import {
   sendChat,
   checkHealth,
   synthesizeSpeech,
-  fetchVoices,
   loadConfig,
-  saveConfig,
   loadMessages,
   saveMessages,
   clearMessages,
   type ChatConfig,
   type ChatResponse,
-} from './src/api';
-import { streamChat } from './src/sse';
-import { useT, setLang, loadLang, fmt, getLang, type Lang } from './src/i18n';
+} from '@/api';
+import { streamChat } from '@/sse';
+import { useT, fmt } from '@/i18n';
 
 // ─── Message de conversation ──────────────────────────
 interface Msg {
@@ -47,118 +44,18 @@ interface Msg {
   playing?: boolean;
 }
 
-const DEFAULT_CONFIG: ChatConfig = { baseUrl: '', apiKey: '' }; // URL forcée vide : IP du serveur à saisir (voir ConfigScreen)
+const DEFAULT_CONFIG: ChatConfig = { baseUrl: '', apiKey: '' }; // URL forcée vide : config obligatoire (route /config)
 
-// ─── Écran Config ──────────────────────────────────────
-function ConfigScreen({
-  config,
-  voice,
-  onVoiceChange,
-  onSave,
-}: {
-  config: ChatConfig;
-  voice?: string;
-  onVoiceChange: (v: string | undefined) => void;
-  onSave: (c: ChatConfig) => void;
-}) {
-  const [baseUrl, setBaseUrl] = useState(config.baseUrl);
-  const [apiKey, setApiKey] = useState(config.apiKey);
-  const [voices, setVoices] = useState<string[]>([]);
-  const t = useT();
-
-  // Liste des voix TTS disponibles (silencieux si le serveur est injoignable)
-  useEffect(() => {
-    let alive = true;
-    fetchVoices(config).then((v) => { if (alive) setVoices(v); });
-    return () => { alive = false; };
-  }, [config]);
-
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>{t.configTitle}</Text>
-      <Text style={styles.subtitle}>{t.configSubtitle}</Text>
-
-      <TextInput
-        style={styles.input}
-        placeholder={t.serverPlaceholder}
-        value={baseUrl}
-        onChangeText={setBaseUrl}
-        autoCapitalize="none"
-        autoFocus
-      />
-      <Text style={styles.hint}>{t.serverHint}</Text>
-      {baseUrl.trim() !== '' && !baseUrl.includes('https://') && (
-        <Text style={styles.hintWarn}>{t.httpWarning}</Text>
-      )}
-
-      <TextInput
-        style={[styles.input, { height: 44 }]}
-        placeholder={t.apiKeyPlaceholder}
-        secureTextEntry
-        value={apiKey}
-        onChangeText={setApiKey}
-      />
-
-      {voices.length > 0 && (
-        <>
-          <Text style={styles.voiceTitle}>{t.voicesTitle}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.voiceRow}>
-            {voices.map((v) => (
-              <TouchableOpacity
-                key={v}
-                onPress={() => onVoiceChange(v === voice ? undefined : v)}
-                style={[styles.voiceChip, voice === v ? styles.voiceChipActive : {}]}
-              >
-                <Text style={voice === v ? styles.voiceChipTextActive : styles.voiceChipText}>{v}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </>
-      )}
-
-      <Text style={styles.voiceTitle}>{t.languageTitle}</Text>
-      <View style={styles.langRow}>
-        {(['fr', 'en'] as Lang[]).map((l) => (
-          <TouchableOpacity
-            key={l}
-            onPress={() => setLang(l)}
-            style={[styles.voiceChip, getLang() === l ? styles.voiceChipActive : {}]}
-          >
-            <Text style={getLang() === l ? styles.voiceChipTextActive : styles.voiceChipText}>
-              {l.toUpperCase()}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-      <TouchableOpacity
-      onPress={() => {
-        // Normalisation de l'URL (M3) : éviter double slash / URL relative
-        const u = baseUrl.trim().replace(/\/+$/, '');
-        const url = /^https?:\/\//.test(u) ? u : `http://${u}`;
-        if (!/^https?:\/\/[^\s]+:\d+$/.test(url)) {
-          alert(t.urlInvalid);
-          return;
-        }
-        onSave({ baseUrl: url, apiKey: apiKey });
-      }}
-      style={styles.btnPrimary}
-    >
-        <Text style={styles.btnText}>{t.saveConnect}</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
-
-// ─── App principale ────────────────────────────────────
-export default function App() {
+// ─── Écran Chat ───────────────────────────────────────
+export default function ChatScreen() {
+  const router = useRouter();
   const [config, setConfig] = useState<ChatConfig>(DEFAULT_CONFIG);
+  const [booted, setBooted] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [healthOk, setHealthOk] = useState<boolean | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [showConfig, setShowConfig] = useState(true);
-  const [voice, setVoice] = useState<string | undefined>(undefined);
   const t = useT();
 
   // Refs audio (pas de state -> pas de re-render)
@@ -177,18 +74,29 @@ export default function App() {
     }
   }, [messages.length]);
 
-  // Charge la config + la langue persistée à l'ouverture
-  useEffect(() => {
-    loadLang();
-    loadConfig().then((c) => {
-      setConfig(c);
-      if (c.baseUrl !== DEFAULT_CONFIG.baseUrl || c.apiKey) {
-        setShowConfig(false);
-      } else {
-        setShowConfig(true);
-      }
-    });
-  }, []);
+  // (Re)charge la config à chaque focus : au premier lancement ouvre /config,
+  // et après enregistrement depuis la modale les changements sont repris.
+  // La santé du serveur est testée dans le callback async (pas dans le corps de l'effet).
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      loadConfig().then((c) => {
+        if (!alive) return;
+        setConfig(c);
+        setBooted(true);
+        if (!c.baseUrl) {
+          router.push('/config');
+        } else {
+          checkHealth(c)
+            .then((h) => { if (alive) setHealthOk(!!h); })
+            .catch(() => { if (alive) setHealthOk(false); });
+        }
+      });
+      return () => {
+        alive = false;
+      };
+    }, [router])
+  );
 
   // Charge l'historique persisté à l'ouverture
   useEffect(() => {
@@ -244,7 +152,7 @@ export default function App() {
     setMessages((prev) => prev.map((m) => ({ ...m, playing: m.id === msg.id })));
 
     try {
-      const buf = await synthesizeSpeech(config, msg.content, voice);
+      const buf = await synthesizeSpeech(config, msg.content, config.voice);
       if (reqId !== tssReqIdRef.current) return; // requête périmée (nouveau tap)
       if (!buf || buf.byteLength < 8) throw new Error('WAV vide');
 
@@ -286,7 +194,7 @@ export default function App() {
       }
       console.warn('TTS error', e?.message);
     }
-  }, [config, voice, t]);
+  }, [config, t]);
 
   // Envoi d'un message de chat — streaming SSE (repli REST si flux vide)
   const send = useCallback(async () => {
@@ -349,36 +257,19 @@ export default function App() {
     };
   }, []);
 
-  // Test de santé à l'ouverture du chat
-  useEffect(() => {
-    if (!showConfig && config.baseUrl !== DEFAULT_CONFIG.baseUrl) {
-      testHealth();
-    }
-  }, [config, showConfig, testHealth]);
 
   // Re-test de la santé au retour au premier plan (la pastille ne doit pas mentir)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && config.baseUrl !== DEFAULT_CONFIG.baseUrl) {
+      if (state === 'active' && config.baseUrl) {
         testHealth();
       }
     });
     return () => sub.remove();
   }, [config, testHealth]);
 
-  if (showConfig) {
-    return (
-      <ConfigScreen
-        config={config}
-        voice={voice}
-        onVoiceChange={setVoice}
-        onSave={(c) => {
-          setConfig(c);
-          saveConfig(c);
-          setShowConfig(false);
-        }}
-      />
-    );
+  if (!booted) {
+    return null; // première charge : config en cours de lecture
   }
 
   return (
@@ -389,7 +280,7 @@ export default function App() {
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>🤖 UI Pro</Text>
-        <TouchableOpacity onPress={() => setShowConfig(true)} style={styles.configBtn}>
+        <TouchableOpacity onPress={() => router.push('/config')} style={styles.configBtn}>
           <Text style={styles.configBtnText}>⚙️</Text>
         </TouchableOpacity>
 
@@ -481,8 +372,6 @@ export default function App() {
           )}
         </TouchableOpacity>
       </View>
-
-      <StatusBar barStyle="dark-content" />
     </KeyboardAvoidingView>
   );
 }
@@ -490,20 +379,6 @@ export default function App() {
 // ─── Styles ──────────────────────────────────────────
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f4f6fb' },
-  title: { fontSize: 30, fontWeight: '700', color: '#1e293b', paddingHorizontal: 24 },
-  subtitle: { fontSize: 15, color: '#64748b', paddingHorizontal: 24, marginBottom: 24 },
-  input: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 14,
-    marginVertical: 8,
-    height: 50,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    color: '#1e293b',
-    fontSize: 15,
-  },
-  btnPrimary: { backgroundColor: '#7c3aed', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginVertical: 8 },
   btnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 18, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e2e8f0' },
@@ -538,13 +413,4 @@ const styles = StyleSheet.create({
   btnSend: { width: 46, height: 44, borderRadius: 12, backgroundColor: '#7c3aed', alignItems: 'center', justifyContent: 'center' },
   btnSendDisabled: { opacity: 0.4 },
   loadingRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
-  voiceTitle: { fontSize: 14, fontWeight: '600', color: '#1e293b', paddingHorizontal: 24, marginBottom: 8 },
-  voiceRow: { gap: 8, paddingHorizontal: 24, marginBottom: 16 },
-  langRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 24, marginBottom: 16 },
-  voiceChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0' },
-  voiceChipActive: { backgroundColor: '#7c3aed', borderColor: '#7c3aed' },
-  voiceChipText: { color: '#475569', fontSize: 13 },
-  voiceChipTextActive: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  hint: { color: '#64748b', fontSize: 12, paddingHorizontal: 24, marginBottom: 10 },
-  hintWarn: { color: '#b45309', fontSize: 12, paddingHorizontal: 24, marginBottom: 10 },
 });
