@@ -15,6 +15,7 @@ const KEY_OPTS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONL
 export interface ChatConfig {
   baseUrl: string; // ex "http://192.168.0.50:8000"
   apiKey: string;
+  voice?: string; // voix TTS sélectionnée (persistée avec la config)
 }
 
 // Message persisté (sans champ runtime `playing`)
@@ -43,7 +44,8 @@ export async function loadConfig(): Promise<ChatConfig> {
         await AsyncStorage.setItem(CONFIG_KEY, JSON.stringify(parsed));
       }
       const apiKey = (await SecureStore.getItemAsync(API_KEY_STORE, KEY_OPTS)) ?? '';
-      return { baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : '', apiKey };
+      const voice = typeof parsed.voice === 'string' && parsed.voice ? parsed.voice : undefined;
+      return { baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : '', apiKey, voice };
     }
   } catch {
     /* pas de storage -> default */
@@ -54,7 +56,7 @@ export async function loadConfig(): Promise<ChatConfig> {
 export async function saveConfig(config: ChatConfig): Promise<void> {
   try {
     // La clé API ne passe jamais par AsyncStorage (texte clair) → SecureStore (Keystore/Keychain)
-    await AsyncStorage.setItem(CONFIG_KEY, JSON.stringify({ baseUrl: config.baseUrl }));
+    await AsyncStorage.setItem(CONFIG_KEY, JSON.stringify({ baseUrl: config.baseUrl, voice: config.voice }));
     if (config.apiKey) {
       await SecureStore.setItemAsync(API_KEY_STORE, config.apiKey, KEY_OPTS);
     } else {
