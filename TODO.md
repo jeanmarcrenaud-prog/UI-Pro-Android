@@ -2,11 +2,11 @@
 
 Suivi des bugs, corrections et améliorations.
 Dernière analyse : **2026-10-18** (revue de code complète, docs Expo SDK 57 vérifiées).
-Dernières corrections : **2026-10-18** — TTS migré sur `expo-audio`, `expo-av` retiré, deps dedupées ; tous les items 🔴/🟠/🟡/🔒 ; selector de voix TTS ; ESLint (`eslint-config-expo@57`, config plate) ; sécurité : clé API migrée vers `SecureStore` (Keystore/Keychain, migration auto depuis AsyncStorage), défaut `baseUrl` vidé + hints émulateur/LAN + avertissement HTTP. Vérif : `tsc` 0 erreur · `expo lint` 0 · `expo-doctor` 21/21.
+Dernières corrections : **2026-10-18** — 5 améliorations livrées : pull-to-refresh, historique des sessions (AsyncStorage, cap 100, bouton 🗑️), i18n FR/EN (expo-localization + useT), streaming SSE (XHR /api/stream, parsing repr Python tolérant, repli REST), Expo Router (routes `src/app/`, config en modal, voix TTS persistée) ; deps dédupées (`expo-font~57.0.4`, `react-dom 19.2.3`). Vérif : `tsc` 0 erreur · `expo lint` 0 · `expo-doctor` 21/21.
 
 **Légende** : 🔴 critique · 🟠 moyen · 🟡 mineur · ✅ fait · ⬜ à faire
 
-**Progression** : 26/31 corrigé
+**Progression** : 31/31 corrigé
 
 ---
 
@@ -96,12 +96,12 @@ Dernières corrections : **2026-10-18** — TTS migré sur `expo-audio`, `expo-a
 
 ## ✅ Améliorations (idées, hors bugs)
 
-- [ ] **Streaming des réponses chat** (SSE) — le backend ui-pro le supporte déjà côté web ; le client mobile attend la réponse complète.
-- [ ] **Expo Router** — l'`AGENTS.md` du dossier le recommande ; aujourd'hui tout est dans un seul `App.tsx` (acceptable tant que c'est 1 écran, à revoir si on ajoute des écrans : settings, historique, selector de voix).
-- [ ] **Historique des sessions** — persister `messages` (AsyncStorage) pour survivre au redémarrage.
+- [x] **Streaming des réponses chat** (SSE) — XHR POST `/api/stream` (sans dépendance native), parsing tolérant repr Python + JSON unifié, repli REST `/api/chat` si flux vide ou interrompu (texte partiel conservé). **Fait le** : 2026-10-18 ✅
+- [x] **Expo Router** — routes `src/app/` (`index` chat + `config` en modal), entrée `expo-router/entry`, alias `@/*`, config/voix relues au focus du chat, anciennes entrées `App.tsx`/`index.ts` supprimées. **Fait le** : 2026-10-18 ✅
+- [x] **Historique des sessions** — `loadMessages`/`saveMessages`/`clearMessages` (AsyncStorage, cap 100, strip `playing`) + bouton 🗑️ avec confirmation. **Fait le** : 2026-10-18 ✅
 - [x] **Selector de voix TTS** — `fetchVoices` branché sur `ConfigScreen` (chips horizontales), `voice` transmis à `synthesizeSpeech` (toggle pour revenir à la voix par défaut). **Fait le** : 2026-10-18 ✅
-- [ ] **i18n** — strings codées en dur en français ; le projet parent a déjà EN/FR.
-- [ ] **Pull-to-refresh / reconnexion auto** sur échec health.
+- [x] **i18n** — `expo-localization`, dicts FR/EN, `useT` via `useSyncExternalStore`, sélecteur de langue (config), toutes les chaînes UI traduites. **Fait le** : 2026-10-18 ✅
+- [x] **Pull-to-refresh / reconnexion auto** — `RefreshControl` sur le FlatList des messages → re-test de la santé du serveur. **Fait le** : 2026-10-18 ✅
 - [x] **Lint** — `eslint` + `eslint-config-expo` installés, `eslint.config.js` (flat config officielle) créé, script `"lint": "expo lint"` en place ; warning `import/first` corrigé dans `src/api.ts` (import remonté en tête). **Fait le** : 2026-10-18 ✅
 
 ---
