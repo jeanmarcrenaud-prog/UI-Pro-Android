@@ -1,27 +1,32 @@
 // ─── UI Pro Android Client (Expo) ────────────────────
-// Copilot local : chat avec le backend ui-pro + lecture vocale TSS
-// Lecture audio : expo-av — WAV 22050 Hz écrit en fichier temp via expo-file-system,
-//                car les data URIs base64 ne sont pas fiables sur Android/ExoPlayer.
+// Copilot local : chat avec le backend ui-pro + lecture vocale TTS
+// Lecture audio : expo-audio (SDK 57) — le WAV 22050 Hz du backend est écrit
+// en fichier temp (expo-file-system), lu via createAudioPlayer.
 
 import {
+  Alert,
+  AppState,
   StatusBar,
   StyleSheet,
   Text,
   View,
   TextInput,
   TouchableOpacity,
+  FlatList,
   ScrollView,
   ActivityIndicator,
   KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useEffect, useState, useRef, useCallback } from 'react';
-import * as AudioExp from 'expo-av';
-import * as FS from 'expo-file-system';
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import { File, Paths } from 'expo-file-system';
 
 import {
   sendChat,
   checkHealth,
   synthesizeSpeech,
+  fetchVoices,
   loadConfig,
   saveConfig,
   type ChatConfig,
@@ -36,18 +41,30 @@ interface Msg {
   playing?: boolean;
 }
 
-const DEFAULT_CONFIG: ChatConfig = { baseUrl: 'http://localhost:8000', apiKey: '' };
+const DEFAULT_CONFIG: ChatConfig = { baseUrl: '', apiKey: '' }; // URL forcée vide : IP du serveur à saisir (voir ConfigScreen)
 
 // ─── Écran Config ──────────────────────────────────────
 function ConfigScreen({
   config,
+  voice,
+  onVoiceChange,
   onSave,
 }: {
   config: ChatConfig;
+  voice?: string;
+  onVoiceChange: (v: string | undefined) => void;
   onSave: (c: ChatConfig) => void;
 }) {
   const [baseUrl, setBaseUrl] = useState(config.baseUrl);
   const [apiKey, setApiKey] = useState(config.apiKey);
+  const [voices, setVoices] = useState<string[]>([]);
+
+  // Liste des voix TTS disponibles (silencieux si le serveur est injoignable)
+  useEffect(() => {
+    let alive = true;
+    fetchVoices(config).then((v) => { if (alive) setVoices(v); });
+    return () => { alive = false; };
+  }, [config]);
 
   return (
     <View style={styles.container}>
@@ -62,6 +79,10 @@ function ConfigScreen({
         autoCapitalize="none"
         autoFocus
       />
+      <Text style={styles.hint}>Emulateur Android : http://10.0.2.2:8000 — Device physique : IP LAN du PC (ex: http://192.168.0.50:8000)</Text>
+      {baseUrl.trim() !== '' && !baseUrl.includes('https://') && (
+        <Text style={styles.hintWarn}>⚠ Connexion non chiffrée (HTTP) — LAN/dev uniquement. Exposer hors LAN : HTTPS ou tunnel.</Text>
+      )}
 
       <TextInput
         style={[styles.input, { height: 44 }]}
@@ -71,6 +92,22 @@ function ConfigScreen({
         onChangeText={setApiKey}
       />
 
+      {voices.length > 0 && (
+        <>
+          <Text style={styles.voiceTitle}>Voix TTS</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.voiceRow}>
+            {voices.map((v) => (
+              <TouchableOpacity
+                key={v}
+                onPress={() => onVoiceChange(v === voice ? undefined : v)}
+                style={[styles.voiceChip, voice === v ? styles.voiceChipActive : {}]}
+              >
+                <Text style={voice === v ? styles.voiceChipTextActive : styles.voiceChipText}>{v}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </>
+      )}
       <TouchableOpacity
       onPress={() => {
         // Normalisation de l'URL (M3) : éviter double slash / URL relative
@@ -98,11 +135,14 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [healthOk, setHealthOk] = useState<boolean | null>(null);
   const [showConfig, setShowConfig] = useState(true);
+  const [voice, setVoice] = useState<string | undefined>(undefined);
 
   // Refs audio (pas de state -> pas de re-render)
-  const audioRef = useRef<any>(null);
-  const tempFileRef = useRef<FS.File | null>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const audioPlayerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
+  const tempFileRef = useRef<File | null>(null);
+  const tssReqIdRef = useRef(0);
+  const scrollRef = useRef<FlatList<Msg>>(null);
+  const msgSeqRef = useRef(0);
 
   // Scroll vers le bas quand un nouveau message arrive
   useEffect(() => {
@@ -125,6 +165,11 @@ export default function App() {
     });
   }, []);
 
+  // Mode audio : audible même avec le switch silencieux (iOS) / ringer silencieux (Android)
+  useEffect(() => {
+    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+  }, []);
+
   // Test de santé du serveur
   const testHealth = useCallback(async () => {
     try {
@@ -135,58 +180,67 @@ export default function App() {
     }
   }, [config]);
 
-  // Lecture TSS d'un message assistant (WAV écrit en fichier temp)
+  // Lecture TTS d'un message assistant (WAV écrit en fichier temp)
   const playTss = useCallback(async (msg: Msg) => {
-    // Stop le son en cours
-    if (audioRef.current) {
-      try { await audioRef.current.stopAsync(); } catch {}
-      try { await audioRef.current.unloadAsync(); } catch {}
-      audioRef.current = null;
+    const reqId = ++tssReqIdRef.current;
+
+    // Stop + cleanup du player / fichier précédent
+    if (audioPlayerRef.current) {
+      try { audioPlayerRef.current.remove(); } catch {}
+      audioPlayerRef.current = null;
+    }
+    if (tempFileRef.current) {
+      try { tempFileRef.current.delete(); } catch {}
+      tempFileRef.current = null;
     }
 
-    setMessages((prev) => prev.map((m) => m.id === msg.id ? { ...m, playing: true } : m));
+    // Remet à false les spinners des autres messages (évite un spinner orphelin)
+    setMessages((prev) => prev.map((m) => ({ ...m, playing: m.id === msg.id })));
 
     try {
-      const buf = await synthesizeSpeech(config, msg.content);
+      const buf = await synthesizeSpeech(config, msg.content, voice);
+      if (reqId !== tssReqIdRef.current) return; // requête périmée (nouveau tap)
       if (!buf || buf.byteLength < 8) throw new Error('WAV vide');
 
-      // Écrire le WAV en fichier temp (expo-av n'accepte que file path / URL réseau sur Android)
-      const dir = FS.Paths.cache;
-
-      const file = new FS.File(dir, `mario_tss_${Date.now()}.wav`);
-      tempFileRef.current = file;
-
-      // Écrire en bytes binaires directs (expo-file-system : Uint8Array = vrai WAV)
-      const wavBytes = new Uint8Array(buf);
       // Vérification du magic RIFF/WAV (une réponse JSON en 200 ne doit pas être écrite en .wav)
-      if (wavBytes.byteLength < 12 || new TextDecoder().decode(wavBytes.subarray(0, 4)) !== 'RIFF') {
+      const wavBytes = new Uint8Array(buf);
+      if (wavBytes.byteLength < 12 || wavBytes[0] !== 0x52 || wavBytes[1] !== 0x49 || wavBytes[2] !== 0x46 || wavBytes[3] !== 0x46) {
         throw new Error('Réponse TTS non-WAV');
       }
-      await file.write(wavBytes);
 
-      // Créer le sound et lancer la lecture (listener unique = fin du son)
-      const { Audio } = AudioExp;
-      const sound: any = await Audio.Sound.createAsync(
-        { uri: file.uri },
-        undefined,
-        (state: any) => {
-          if (state.didJustFinish || state.didJustPaused) {
-            setMessages((prev) => prev.map((m) => m.id === msg.id ? { ...m, playing: false } : m));
-            // Cleanup du fichier temp après la fin
-            if (tempFileRef.current && tempFileRef.current.uri === file.uri) {
-              try { tempFileRef.current.delete(); } catch {}
-              tempFileRef.current = null;
-            }
-          }
-        },
-      );
-      audioRef.current = sound;
-      await sound.playAsync();
+      // Écrire le WAV en fichier temp (write = synchrone en SDK 57)
+      const file = new File(Paths.cache, `mario_tss_${Date.now()}.wav`);
+      file.write(wavBytes);
+      tempFileRef.current = file;
+
+      // Créer le player et lancer la lecture (expo-audio : createAudioPlayer + playbackStatusUpdate)
+      const player = createAudioPlayer({ uri: file.uri });
+      audioPlayerRef.current = player;
+
+      const sub = player.addListener('playbackStatusUpdate', (status) => {
+        if (!status.didJustFinish) return;
+        sub.remove();
+        try { player.remove(); } catch {}
+        if (audioPlayerRef.current === player) audioPlayerRef.current = null;
+        // Cleanup du fichier temp après la fin
+        if (tempFileRef.current && tempFileRef.current.uri === file.uri) {
+          try { file.delete(); } catch {}
+          tempFileRef.current = null;
+        }
+        if (reqId === tssReqIdRef.current) {
+          setMessages((prev) => prev.map((m) => m.id === msg.id ? { ...m, playing: false } : m));
+        }
+      });
+
+      player.play();
     } catch (e: any) {
-      setMessages((prev) => prev.map((m) => m.id === msg.id ? { ...m, playing: false } : m));
-      console.warn('TSS error', e?.message);
+      if (reqId === tssReqIdRef.current) {
+        setMessages((prev) => prev.map((m) => m.id === msg.id ? { ...m, playing: false } : m));
+        Alert.alert('Lecture vocale', `Lecture impossible : ${e?.message || 'erreur inconnue'}`);
+      }
+      console.warn('TTS error', e?.message);
     }
-  }, [config]);
+  }, [config, voice]);
 
   // Envoi d'un message de chat
   const send = useCallback(async () => {
@@ -194,15 +248,19 @@ export default function App() {
     if (!trimmed || loading) return;
     setInput('');
 
-    setMessages((prev) => [...prev, { id: Date.now().toString(), role: 'user', content: trimmed }]);
+      setMessages((prev) => [...prev, { id: `${Date.now().toString(36)}-${++msgSeqRef.current}`, role: 'user', content: trimmed }]);
     setLoading(true);
 
     try {
       const res: ChatResponse = await sendChat(config, trimmed);
-      const result = res.result || res.error || res.status || '…';
-      setMessages((prev) => [...prev, { id: Date.now().toString(), role: 'assistant', content: result }]);
+      let result = res.result || res.error;
+      if (!result) {
+        console.warn('Réponse chat vide', { status: res.status });
+        result = '(réponse vide)';
+      }
+      setMessages((prev) => [...prev, { id: `${Date.now().toString(36)}-${++msgSeqRef.current}`, role: 'assistant', content: result }]);
     } catch (e: any) {
-      setMessages((prev) => [...prev, { id: Date.now().toString(), role: 'assistant', content: `❌ ${e.message || 'Erreur'}` }]);
+      setMessages((prev) => [...prev, { id: `${Date.now().toString(36)}-${++msgSeqRef.current}`, role: 'assistant', content: `❌ ${e.message || 'Erreur'}` }]);
     } finally {
       setLoading(false);
     }
@@ -211,10 +269,9 @@ export default function App() {
   // Cleanup audio à la fermeture
   useEffect(() => {
     return () => {
-      if (audioRef.current) {
-        try { audioRef.current.stopAsync(); } catch {}
-        try { audioRef.current.unloadAsync(); } catch {}
-        audioRef.current = null;
+      if (audioPlayerRef.current) {
+        try { audioPlayerRef.current.remove(); } catch {}
+        audioPlayerRef.current = null;
       }
       if (tempFileRef.current) {
         try { tempFileRef.current.delete(); } catch {}
@@ -230,10 +287,22 @@ export default function App() {
     }
   }, [config, showConfig, testHealth]);
 
+  // Re-test de la santé au retour au premier plan (la pastille ne doit pas mentir)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && config.baseUrl !== DEFAULT_CONFIG.baseUrl) {
+        testHealth();
+      }
+    });
+    return () => sub.remove();
+  }, [config, testHealth]);
+
   if (showConfig) {
     return (
       <ConfigScreen
         config={config}
+        voice={voice}
+        onVoiceChange={setVoice}
         onSave={(c) => {
           setConfig(c);
           saveConfig(c);
@@ -244,7 +313,10 @@ export default function App() {
   }
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>🤖 UI Pro</Text>
@@ -253,19 +325,29 @@ export default function App() {
         </TouchableOpacity>
 
         {healthOk !== null && (
-          <View style={[styles.statusDot, healthOk ? styles.dotOk : styles.dotBad]}>
-            <Text style={styles.statusText}>{healthOk ? '✓ Connecté' : '✗ Serveur hors ligne'}</Text>
+          <View style={styles.statusPill}>
+            <View style={[styles.statusDot, healthOk ? styles.dotOk : styles.dotBad]} />
+            <Text style={styles.statusText}>{healthOk ? 'Connecté' : 'Hors ligne'}</Text>
           </View>
         )}
       </View>
 
       {/* Messages */}
-      <ScrollView contentContainerStyle={styles.messages}>
-        {messages.length === 0 && (
-          <Text style={styles.emptyText}>Envoie ton premier message pour démarrer…</Text>
-        )}
-        {messages.map((m) => (
-          <View key={m.id} style={[styles.bubble, m.role === 'user' ? styles.bubbleUser : styles.bubbleBot]}>
+      <FlatList
+        ref={scrollRef}
+        data={messages}
+        keyExtractor={(m) => m.id}
+        contentContainerStyle={styles.messages}
+        keyboardShouldPersistTaps="always"
+        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+        ListEmptyComponent={<Text style={styles.emptyText}>Envoie ton premier message pour démarrer…</Text>}
+        ListFooterComponent={loading ? (
+          <View style={styles.loadingRow}>
+            <ActivityIndicator size="large" color="#7c3aed" />
+          </View>
+        ) : null}
+        renderItem={({ item: m }) => (
+          <View style={[styles.bubble, m.role === 'user' ? styles.bubbleUser : styles.bubbleBot]}>
             <Text style={m.role === 'user' ? styles.userText : styles.botText}>{m.content}</Text>
 
             {m.role === 'assistant' && (
@@ -285,14 +367,8 @@ export default function App() {
               </TouchableOpacity>
             )}
           </View>
-        ))}
-
-        {loading && (
-          <View style={styles.loadingRow}>
-            <ActivityIndicator size="large" color="#7c3aed" />
-          </View>
         )}
-      </ScrollView>
+      />
 
       {/* Input */}
       <View style={styles.inputRow}>
@@ -316,7 +392,7 @@ export default function App() {
       </View>
 
       <StatusBar barStyle="dark-content" />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -344,9 +420,10 @@ const styles = StyleSheet.create({
   configBtn: { paddingHorizontal: 10, paddingVertical: 6 },
   configBtnText: { fontSize: 22 },
 
-  statusDot: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#f8fafc', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
-  dotOk: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#22c55e' },
-  dotBad: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#ef4444' },
+  statusPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#f8fafc', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: '#e2e8f0' },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  dotOk: { backgroundColor: '#22c55e' },
+  dotBad: { backgroundColor: '#ef4444' },
   statusText: { fontSize: 12, color: '#64748b' },
 
   messages: { padding: 16, gap: 10 },
@@ -357,7 +434,7 @@ const styles = StyleSheet.create({
   userText: { color: '#fff', fontSize: 15, lineHeight: 21 },
   botText: { color: '#1e293b', fontSize: 15, lineHeight: 21 },
 
-  tssRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 8 },
+  tssRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 6, marginTop: 8 },
   btnTss: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#7c3aed', alignItems: 'center', justifyContent: 'center' },
   btnTssActive: { backgroundColor: '#facc15' },
   tssIcon: { color: '#fff', fontSize: 16 },
@@ -370,4 +447,12 @@ const styles = StyleSheet.create({
   btnSend: { width: 46, height: 44, borderRadius: 12, backgroundColor: '#7c3aed', alignItems: 'center', justifyContent: 'center' },
   btnSendDisabled: { opacity: 0.4 },
   loadingRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  voiceTitle: { fontSize: 14, fontWeight: '600', color: '#1e293b', paddingHorizontal: 24, marginBottom: 8 },
+  voiceRow: { gap: 8, paddingHorizontal: 24, marginBottom: 16 },
+  voiceChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0' },
+  voiceChipActive: { backgroundColor: '#7c3aed', borderColor: '#7c3aed' },
+  voiceChipText: { color: '#475569', fontSize: 13 },
+  voiceChipTextActive: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  hint: { color: '#64748b', fontSize: 12, paddingHorizontal: 24, marginBottom: 10 },
+  hintWarn: { color: '#b45309', fontSize: 12, paddingHorizontal: 24, marginBottom: 10 },
 });
