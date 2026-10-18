@@ -8,12 +8,20 @@ import * as SecureStore from 'expo-secure-store';
 
 const CONFIG_KEY = 'ui-pro-config';
 const API_KEY_STORE = 'ui-pro-api-key';
+const MESSAGES_KEY = 'ui-pro-messages';
 // Clé API : Keystore Android / Keychain iOS — appareil déverrouillé, jamais dans les backups
 const KEY_OPTS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 
 export interface ChatConfig {
   baseUrl: string; // ex "http://192.168.0.50:8000"
   apiKey: string;
+}
+
+// Message persisté (sans champ runtime `playing`)
+export interface PersistedMsg {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
 }
 
 const DEFAULT_CONFIG: ChatConfig = {
@@ -52,6 +60,44 @@ export async function saveConfig(config: ChatConfig): Promise<void> {
     } else {
       await SecureStore.deleteItemAsync(API_KEY_STORE, KEY_OPTS);
     }
+  } catch {
+    /* ignore */
+  }
+}
+
+// ─── Historique des messages (persisté) ────────────
+
+export async function loadMessages(): Promise<PersistedMsg[]> {
+  try {
+    const raw = await AsyncStorage.getItem(MESSAGES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (m: any) =>
+        m &&
+        typeof m.id === 'string' &&
+        (m.role === 'user' || m.role === 'assistant') &&
+        typeof m.content === 'string',
+    );
+  } catch {
+    return [];
+  }
+}
+
+export async function saveMessages(msgs: PersistedMsg[]): Promise<void> {
+  try {
+    // Limite l'historique persisté (évite un storage qui grossit sans limite)
+    const trimmed = msgs.slice(-100).map(({ id, role, content }) => ({ id, role, content }));
+    await AsyncStorage.setItem(MESSAGES_KEY, JSON.stringify(trimmed));
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function clearMessages(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(MESSAGES_KEY);
   } catch {
     /* ignore */
   }
