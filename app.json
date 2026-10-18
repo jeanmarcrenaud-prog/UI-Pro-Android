@@ -3,7 +3,6 @@
     "name": "android-client",
     "slug": "android-client",
     "version": "1.0.0",
-    "appVersionSource": "buildNumber",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -31,7 +30,20 @@
     },
     "owner": "nerost",
     "plugins": [
-      ["expo-build-properties", { "android": { "usesCleartextTraffic": true, "permissions": ["INTERNET", "ACCESS_NETWORK_STATE"] } }]
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true,
+            "permissions": [
+              "INTERNET",
+              "ACCESS_NETWORK_STATE"
+            ]
+          }
+        }
+      ],
+      "expo-asset",
+      "expo-secure-store"
     ]
   }
 }

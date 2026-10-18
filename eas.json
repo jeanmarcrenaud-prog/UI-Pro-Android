@@ -3,8 +3,12 @@
     "dev": {
       "distribution": "internal"
     },
-    "development": {},
-    "developmentClient": {},
+    "development": {
+      "developmentClient": true
+    },
+    "developmentClient": {
+      "developmentClient": true
+    },
     "releaseClient": {},
     "production": {}
   },
