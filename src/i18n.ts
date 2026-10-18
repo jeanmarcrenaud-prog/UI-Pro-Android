@@ -37,6 +37,12 @@ const STRINGS = {
     ttsErrorTitle: 'Lecture vocale',
     ttsErrorBody: 'Lecture impossible : {msg}',
     genericError: 'Erreur',
+    greeting: 'Bonjour 👋',
+    greetingSub: 'Comment puis-je t’aider aujourd’hui ?',
+    sug1: 'Explique-moi du code',
+    sug2: 'Aide-moi à corriger un bug',
+    sug3: 'Écris un script pour moi',
+    sug4: 'Trouve de nouvelles idées',
   },
   en: {
     configTitle: '⚙️ Configuration',
@@ -62,6 +68,12 @@ const STRINGS = {
     ttsErrorTitle: 'Read aloud',
     ttsErrorBody: 'Cannot play: {msg}',
     genericError: 'Error',
+    greeting: 'Hello 👋',
+    greetingSub: 'How can I help you today?',
+    sug1: 'Explain some code',
+    sug2: 'Help me fix a bug',
+    sug3: 'Write me a script',
+    sug4: 'Help me find new ideas',
   },
 } as const;
 

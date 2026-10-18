@@ -2,6 +2,8 @@
 // Copilot local : chat avec le backend ui-pro + lecture vocale TTS
 // Lecture audio : expo-audio (SDK 57) — le WAV 22050 Hz du backend est écrit
 // en fichier temp (expo-file-system), lu via createAudioPlayer.
+// UI inspirée de Gemini (Material 3) : fond blanc, surfaces #F0F4F9,
+// accent bleu Google, état vide avec suggestions, bulles user arrondies.
 
 import {
   Alert,
@@ -21,6 +23,7 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import {
   sendChat,
@@ -45,6 +48,10 @@ interface Msg {
 }
 
 const DEFAULT_CONFIG: ChatConfig = { baseUrl: '', apiKey: '' }; // URL forcée vide : config obligatoire (route /config)
+
+// Suggestions de l'état vide (style Gemini) — libellés i18n + emojis
+const SUGGESTION_KEYS = ['sug1', 'sug2', 'sug3', 'sug4'] as const;
+const SUGGESTION_ICONS = ['💻', '🐛', '✍️', '💡'];
 
 // ─── Écran Chat ───────────────────────────────────────
 export default function ChatScreen() {
@@ -197,8 +204,8 @@ export default function ChatScreen() {
   }, [config, t]);
 
   // Envoi d'un message de chat — streaming SSE (repli REST si flux vide)
-  const send = useCallback(async () => {
-    const trimmed = input.trim();
+  const sendWith = useCallback(async (raw: string) => {
+    const trimmed = raw.trim();
     if (!trimmed || loading) return;
     setInput('');
 
@@ -241,7 +248,12 @@ export default function ChatScreen() {
     } finally {
       setLoading(false);
     }
-  }, [input, loading, config, t]);
+  }, [loading, config, t]);
+
+  // Envoi depuis le bouton / la touche retour (lit l'état input)
+  const send = useCallback(() => {
+    void sendWith(input);
+  }, [sendWith, input]);
 
   // Cleanup audio à la fermeture
   useEffect(() => {
@@ -279,38 +291,45 @@ export default function ChatScreen() {
     >
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>🤖 UI Pro</Text>
-        <TouchableOpacity onPress={() => router.push('/config')} style={styles.configBtn}>
-          <Text style={styles.configBtnText}>⚙️</Text>
-        </TouchableOpacity>
+        <Text style={styles.headerTitle}>✨ UI Pro</Text>
+        <View style={styles.headerRight}>
+          {healthOk !== null && (
+            <View style={styles.statusPill}>
+              <View style={[styles.statusDot, healthOk ? styles.dotOk : styles.dotBad]} />
+              <Text style={styles.statusText}>{healthOk ? t.connected : t.offline}</Text>
+            </View>
+          )}
 
-        {messages.length > 0 && (
-          <TouchableOpacity
-            onPress={() =>
-              Alert.alert(t.clearTitle, t.clearMessage, [
-                { text: t.cancel, style: 'cancel' },
-                {
-                  text: t.clear,
-                  style: 'destructive',
-                  onPress: () => {
-                    clearMessages();
-                    setMessages([]);
+          {messages.length > 0 && (
+            <TouchableOpacity
+              onPress={() =>
+                Alert.alert(t.clearTitle, t.clearMessage, [
+                  { text: t.cancel, style: 'cancel' },
+                  {
+                    text: t.clear,
+                    style: 'destructive',
+                    onPress: () => {
+                      clearMessages();
+                      setMessages([]);
+                    },
                   },
-                },
-              ])
-            }
-            style={styles.configBtn}
-          >
-            <Text style={styles.configBtnText}>🗑️</Text>
-          </TouchableOpacity>
-        )}
+                ])
+              }
+              style={styles.iconBtn}
+              accessibilityLabel={t.clearTitle}
+            >
+              <Text style={styles.iconBtnText}>🗑️</Text>
+            </TouchableOpacity>
+          )}
 
-        {healthOk !== null && (
-          <View style={styles.statusPill}>
-            <View style={[styles.statusDot, healthOk ? styles.dotOk : styles.dotBad]} />
-            <Text style={styles.statusText}>{healthOk ? t.connected : t.offline}</Text>
-          </View>
-        )}
+          <TouchableOpacity
+            onPress={() => router.push('/config')}
+            style={styles.iconBtn}
+            accessibilityLabel={t.configTitle}
+          >
+            <Text style={styles.iconBtnText}>⚙️</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Messages */}
@@ -320,97 +339,157 @@ export default function ChatScreen() {
         keyExtractor={(m) => m.id}
         contentContainerStyle={styles.messages}
         keyboardShouldPersistTaps="always"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#7c3aed']} tintColor="#7c3aed" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#4285F4']} tintColor="#4285F4" />}
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
-        ListEmptyComponent={<Text style={styles.emptyText}>{t.emptyHistory}</Text>}
+        ListEmptyComponent={
+          <View style={styles.emptyState}>
+            <LinearGradient
+              colors={['#4285F4', '#9B72CB', '#D96570']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.greetingAccent}
+            />
+            <Text style={styles.greeting}>{t.greeting}</Text>
+            <Text style={styles.greetingSub}>{t.greetingSub}</Text>
+
+            <View style={styles.sugGrid}>
+              {[0, 2].map((rowIdx) => (
+                <View key={rowIdx} style={styles.sugRow}>
+                  {[rowIdx, rowIdx + 1].map((i) => (
+                    <TouchableOpacity
+                      key={SUGGESTION_KEYS[i]}
+                      style={styles.sugCard}
+                      onPress={() => sendWith(t[SUGGESTION_KEYS[i]])}
+                      disabled={loading}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.sugIcon}>{SUGGESTION_ICONS[i]}</Text>
+                      <Text style={styles.sugLabel} numberOfLines={2}>
+                        {t[SUGGESTION_KEYS[i]]}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ))}
+            </View>
+          </View>
+        }
         ListFooterComponent={loading ? (
           <View style={styles.loadingRow}>
-            <ActivityIndicator size="large" color="#7c3aed" />
+            <ActivityIndicator size="large" color="#4285F4" />
           </View>
         ) : null}
-        renderItem={({ item: m }) => (
-          <View style={[styles.bubble, m.role === 'user' ? styles.bubbleUser : styles.bubbleBot]}>
-            <Text style={m.role === 'user' ? styles.userText : styles.botText}>{m.content}</Text>
+        renderItem={({ item: m }) =>
+          m.role === 'user' ? (
+            <View style={styles.bubbleUser}>
+              <Text style={styles.userText}>{m.content}</Text>
+            </View>
+          ) : (
+            <View style={styles.assistantBlock}>
+              <Text style={styles.botText}>{m.content}</Text>
 
-            {m.role === 'assistant' && (
-              <TouchableOpacity
-                onPress={() => playTss(m)}
-                disabled={!healthOk}
-                style={styles.tssRow}
-              >
-                <View style={[styles.btnTss, m.playing ? styles.btnTssActive : {}]}>
+              {m.content.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => playTss(m)}
+                  disabled={!healthOk}
+                  style={[
+                    styles.tssBtn,
+                    m.playing && styles.tssBtnActive,
+                    !healthOk && styles.tssBtnDisabled,
+                  ]}
+                  accessibilityLabel={t.speakAloud}
+                >
                   {m.playing ? (
-                    <ActivityIndicator size="small" color="#fff" />
+                    <ActivityIndicator size="small" color="#4285F4" />
                   ) : (
                     <Text style={styles.tssIcon}>🔊</Text>
                   )}
-                </View>
-                <Text style={styles.tssLabel} numberOfLines={1}>{t.speakAloud}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
+                </TouchableOpacity>
+              )}
+            </View>
+          )
+        }
       />
 
       {/* Input */}
-      <View style={styles.inputRow}>
-        <TextInput
-          style={styles.inputField}
-          value={input}
-          onChangeText={setInput}
-          placeholder={t.inputPlaceholder}
-        />
-        <TouchableOpacity
-          onPress={send}
-          disabled={!input.trim() || loading}
-          style={[styles.btnSend, !input.trim() || loading ? styles.btnSendDisabled : {}]}
-        >
-          {loading ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <Text style={styles.btnText}>➤</Text>
-          )}
-        </TouchableOpacity>
+      <View style={styles.inputBar}>
+        <View style={styles.inputPill}>
+          <TextInput
+            style={styles.inputField}
+            value={input}
+            onChangeText={setInput}
+            placeholder={t.inputPlaceholder}
+            placeholderTextColor="#80868B"
+          />
+          <TouchableOpacity
+            onPress={() => send()}
+            disabled={!input.trim() || loading}
+            activeOpacity={0.8}
+            accessibilityLabel={t.inputPlaceholder}
+          >
+            <LinearGradient
+              colors={!input.trim() || loading ? ['#DADCE0', '#DADCE0'] : ['#4285F4', '#9B72CB']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.sendBtn}
+            >
+              {loading ? (
+                <ActivityIndicator size="small" color="#4285F4" />
+              ) : (
+                <Text style={[styles.sendIcon, !input.trim() && styles.sendIconOff]}>➤</Text>
+              )}
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
       </View>
     </KeyboardAvoidingView>
   );
 }
 
-// ─── Styles ──────────────────────────────────────────
+// ─── Styles (Material 3 / Gemini) ────────────────────
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f6fb' },
-  btnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
 
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 18, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e2e8f0' },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#1e293b' },
-  configBtn: { paddingHorizontal: 10, paddingVertical: 6 },
-  configBtnText: { fontSize: 22 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 16, backgroundColor: '#FFFFFF' },
+  headerTitle: { fontSize: 18, fontWeight: '600', color: '#1F1F1F' },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  iconBtnText: { fontSize: 18 },
 
-  statusPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#f8fafc', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: '#e2e8f0' },
+  statusPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F0F4F9', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, marginRight: 4 },
   statusDot: { width: 8, height: 8, borderRadius: 4 },
-  dotOk: { backgroundColor: '#22c55e' },
-  dotBad: { backgroundColor: '#ef4444' },
-  statusText: { fontSize: 12, color: '#64748b' },
+  dotOk: { backgroundColor: '#34A853' },
+  dotBad: { backgroundColor: '#EA4335' },
+  statusText: { fontSize: 12, color: '#5F6368', fontWeight: '500' },
 
-  messages: { padding: 16, gap: 10 },
-  emptyText: { color: '#94a3b8', textAlign: 'center', marginTop: 60, fontSize: 15 },
-  bubble: { maxWidth: '85%', borderRadius: 16, padding: 13, elevation: 2 },
-  bubbleUser: { alignSelf: 'flex-end', backgroundColor: '#7c3aed' },
-  bubbleBot: { alignSelf: 'flex-start', backgroundColor: '#fff' },
-  userText: { color: '#fff', fontSize: 15, lineHeight: 21 },
-  botText: { color: '#1e293b', fontSize: 15, lineHeight: 21 },
+  messages: { padding: 16, gap: 14, flexGrow: 1 },
 
-  tssRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 6, marginTop: 8 },
-  btnTss: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#7c3aed', alignItems: 'center', justifyContent: 'center' },
-  btnTssActive: { backgroundColor: '#facc15' },
-  tssIcon: { color: '#fff', fontSize: 16 },
-  tssLabel: { color: '#64748b', fontSize: 12 },
+  emptyState: { alignItems: 'center', paddingTop: 56 },
+  greetingAccent: { width: 56, height: 5, borderRadius: 3, marginBottom: 22 },
+  greeting: { fontSize: 30, fontWeight: '700', color: '#1F1F1F', textAlign: 'center' },
+  greetingSub: { fontSize: 15, color: '#5F6368', textAlign: 'center', marginTop: 8, paddingHorizontal: 32, lineHeight: 22 },
+  sugGrid: { alignSelf: 'stretch', marginTop: 34, gap: 10 },
+  sugRow: { flexDirection: 'row', gap: 10 },
+  sugCard: { flex: 1, backgroundColor: '#F0F4F9', borderRadius: 16, paddingVertical: 16, paddingHorizontal: 14, minHeight: 96 },
+  sugIcon: { fontSize: 18, marginBottom: 8 },
+  sugLabel: { fontSize: 13.5, color: '#1F1F1F', fontWeight: '500', lineHeight: 18 },
 
-  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 16, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#e2e8f0' },
-  inputField: {
-    flex: 1, height: 44, borderRadius: 12, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', paddingHorizontal: 14, color: '#1e293b', fontSize: 15,
-  },
-  btnSend: { width: 46, height: 44, borderRadius: 12, backgroundColor: '#7c3aed', alignItems: 'center', justifyContent: 'center' },
-  btnSendDisabled: { opacity: 0.4 },
-  loadingRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  bubbleUser: { alignSelf: 'flex-end', maxWidth: '84%', backgroundColor: '#E8F0FE', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10 },
+  userText: { color: '#1F1F1F', fontSize: 15, lineHeight: 21 },
+  assistantBlock: { alignSelf: 'stretch', paddingVertical: 2 },
+  botText: { color: '#1F1F1F', fontSize: 15, lineHeight: 22 },
+
+  tssBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#F0F4F9', alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  tssBtnActive: { backgroundColor: '#E8F0FE' },
+  tssBtnDisabled: { opacity: 0.4 },
+  tssIcon: { fontSize: 14 },
+
+  inputBar: { backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 12 },
+  inputPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0F4F9', borderRadius: 28, paddingLeft: 20, paddingRight: 6, minHeight: 56 },
+  inputField: { flex: 1, fontSize: 15, color: '#1F1F1F', paddingVertical: 10, marginRight: 8 },
+  sendBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  sendIcon: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  sendIconOff: { color: '#9AA0A6' },
+
+  loadingRow: { flexDirection: 'row', marginBottom: 8 },
 });
