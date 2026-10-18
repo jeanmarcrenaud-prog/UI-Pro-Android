@@ -36,6 +36,7 @@ import {
   type ChatConfig,
   type ChatResponse,
 } from './src/api';
+import { streamChat } from './src/sse';
 import { useT, setLang, loadLang, fmt, getLang, type Lang } from './src/i18n';
 
 // ─── Message de conversation ──────────────────────────
@@ -287,27 +288,48 @@ export default function App() {
     }
   }, [config, voice, t]);
 
-  // Envoi d'un message de chat
-
-  // Envoi d'un message de chat
+  // Envoi d'un message de chat — streaming SSE (repli REST si flux vide)
   const send = useCallback(async () => {
     const trimmed = input.trim();
     if (!trimmed || loading) return;
     setInput('');
 
-      setMessages((prev) => [...prev, { id: `${Date.now().toString(36)}-${++msgSeqRef.current}`, role: 'user', content: trimmed }]);
+    const userId = `${Date.now().toString(36)}-${++msgSeqRef.current}`;
+    const botId = `${Date.now().toString(36)}-${++msgSeqRef.current}`;
+    setMessages((prev) => [
+      ...prev,
+      { id: userId, role: 'user', content: trimmed },
+      { id: botId, role: 'assistant', content: '' },
+    ]);
     setLoading(true);
 
+    let acc = ''; // accumulateur streaming (onChunk reçoit des fragments)
+    const patch = (content: string) =>
+      setMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, content } : m)));
+
     try {
-      const res: ChatResponse = await sendChat(config, trimmed);
-      let result = res.result || res.error;
-      if (!result) {
-        console.warn('Réponse chat vide', { status: res.status });
-        result = t.emptyResponse;
+      await streamChat(config, trimmed, (chunk) => {
+        acc += chunk;
+        patch(acc);
+      });
+      if (!acc) {
+        console.warn('Stream SSE vide — repli REST');
+        throw new Error('empty');
       }
-      setMessages((prev) => [...prev, { id: `${Date.now().toString(36)}-${++msgSeqRef.current}`, role: 'assistant', content: result }]);
     } catch (e: any) {
-      setMessages((prev) => [...prev, { id: `${Date.now().toString(36)}-${++msgSeqRef.current}`, role: 'assistant', content: `❌ ${e.message || t.genericError}` }]);
+      if (acc) {
+        // Flux interrompu en cours de route : on garde le texte partiel
+        patch(`${acc}\n\n❌ ${e?.message || t.genericError}`);
+      } else {
+        // Aucun token reçu : repli sur /api/chat (non-streamé)
+        try {
+          const res: ChatResponse = await sendChat(config, trimmed);
+          const result = res.result || res.error || t.emptyResponse;
+          patch(result);
+        } catch (e2: any) {
+          patch(`❌ ${e2?.message || t.genericError}`);
+        }
+      }
     } finally {
       setLoading(false);
     }
