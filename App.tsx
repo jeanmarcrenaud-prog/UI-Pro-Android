@@ -17,6 +17,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  RefreshControl,
 } from 'react-native';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
@@ -29,6 +30,9 @@ import {
   fetchVoices,
   loadConfig,
   saveConfig,
+  loadMessages,
+  saveMessages,
+  clearMessages,
   type ChatConfig,
   type ChatResponse,
 } from './src/api';
@@ -134,6 +138,7 @@ export default function App() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [healthOk, setHealthOk] = useState<boolean | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [showConfig, setShowConfig] = useState(true);
   const [voice, setVoice] = useState<string | undefined>(undefined);
 
@@ -165,6 +170,20 @@ export default function App() {
     });
   }, []);
 
+  // Charge l'historique persisté à l'ouverture
+  useEffect(() => {
+    loadMessages().then((msgs) => {
+      if (msgs.length > 0) {
+        setMessages(msgs.map((m) => ({ ...m, playing: false })));
+      }
+    });
+  }, []);
+
+  // Persiste l'historique à chaque changement
+  useEffect(() => {
+    if (messages.length > 0) saveMessages(messages);
+  }, [messages]);
+
   // Mode audio : audible même avec le switch silencieux (iOS) / ringer silencieux (Android)
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
@@ -179,6 +198,13 @@ export default function App() {
       setHealthOk(false);
     }
   }, [config]);
+
+  // Pull-to-refresh : re-teste la santé du serveur
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await testHealth();
+    setRefreshing(false);
+  }, [testHealth]);
 
   // Lecture TTS d'un message assistant (WAV écrit en fichier temp)
   const playTss = useCallback(async (msg: Msg) => {
@@ -324,6 +350,27 @@ export default function App() {
           <Text style={styles.configBtnText}>⚙️</Text>
         </TouchableOpacity>
 
+        {messages.length > 0 && (
+          <TouchableOpacity
+            onPress={() =>
+              Alert.alert('Effacer la conversation', 'Supprimer tout l\'historique ?', [
+                { text: 'Annuler', style: 'cancel' },
+                {
+                  text: 'Effacer',
+                  style: 'destructive',
+                  onPress: () => {
+                    clearMessages();
+                    setMessages([]);
+                  },
+                },
+              ])
+            }
+            style={styles.configBtn}
+          >
+            <Text style={styles.configBtnText}>🗑️</Text>
+          </TouchableOpacity>
+        )}
+
         {healthOk !== null && (
           <View style={styles.statusPill}>
             <View style={[styles.statusDot, healthOk ? styles.dotOk : styles.dotBad]} />
@@ -339,6 +386,7 @@ export default function App() {
         keyExtractor={(m) => m.id}
         contentContainerStyle={styles.messages}
         keyboardShouldPersistTaps="always"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#7c3aed']} tintColor="#7c3aed" />}
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
         ListEmptyComponent={<Text style={styles.emptyText}>Envoie ton premier message pour démarrer…</Text>}
         ListFooterComponent={loading ? (
