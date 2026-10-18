@@ -12,6 +12,7 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import * as AudioExp from 'expo-av';
@@ -101,6 +102,16 @@ export default function App() {
   // Refs audio (pas de state -> pas de re-render)
   const audioRef = useRef<any>(null);
   const tempFileRef = useRef<FS.File | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+
+  // Scroll vers le bas quand un nouveau message arrive
+  useEffect(() => {
+    if (messages.length > 0) {
+      setTimeout(() => {
+        scrollRef.current?.scrollToEnd({ animated: true });
+      }, 100);
+    }
+  }, [messages.length]);
 
   // Charge la config persistée à l'ouverture
   useEffect(() => {
