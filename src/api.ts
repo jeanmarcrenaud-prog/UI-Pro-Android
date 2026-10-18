@@ -3,23 +3,40 @@
 //                   GET  /health      (sans auth)
 //                   POST /api/mario/tts {text, voice?} → WAV bytes (22050 Hz)
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
+
+const CONFIG_KEY = 'ui-pro-config';
+const API_KEY_STORE = 'ui-pro-api-key';
+// Clé API : Keystore Android / Keychain iOS — appareil déverrouillé, jamais dans les backups
+const KEY_OPTS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+
 export interface ChatConfig {
   baseUrl: string; // ex "http://192.168.0.50:8000"
   apiKey: string;
 }
 
 const DEFAULT_CONFIG: ChatConfig = {
-  baseUrl: 'http://localhost:8000',
+  baseUrl: '', // forcé vide : l'utilisateur doit saisir l'IP du serveur (voir ConfigScreen)
   apiKey: '',
 };
 
 // ─── Store config (persistée) ────────────────────────
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export async function loadConfig(): Promise<ChatConfig> {
   try {
-    const raw = await AsyncStorage.getItem('ui-pro-config');
-    if (raw) return JSON.parse(raw);
+    const raw = await AsyncStorage.getItem(CONFIG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ChatConfig>;
+      // Migration : clé API historiquement stockée en clair dans AsyncStorage → SecureStore
+      if (typeof parsed.apiKey === 'string' && parsed.apiKey) {
+        await SecureStore.setItemAsync(API_KEY_STORE, parsed.apiKey, KEY_OPTS);
+        delete parsed.apiKey;
+        await AsyncStorage.setItem(CONFIG_KEY, JSON.stringify(parsed));
+      }
+      const apiKey = (await SecureStore.getItemAsync(API_KEY_STORE, KEY_OPTS)) ?? '';
+      return { baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : '', apiKey };
+    }
   } catch {
     /* pas de storage -> default */
   }
@@ -28,7 +45,13 @@ export async function loadConfig(): Promise<ChatConfig> {
 
 export async function saveConfig(config: ChatConfig): Promise<void> {
   try {
-    await AsyncStorage.setItem('ui-pro-config', JSON.stringify(config));
+    // La clé API ne passe jamais par AsyncStorage (texte clair) → SecureStore (Keystore/Keychain)
+    await AsyncStorage.setItem(CONFIG_KEY, JSON.stringify({ baseUrl: config.baseUrl }));
+    if (config.apiKey) {
+      await SecureStore.setItemAsync(API_KEY_STORE, config.apiKey, KEY_OPTS);
+    } else {
+      await SecureStore.deleteItemAsync(API_KEY_STORE, KEY_OPTS);
+    }
   } catch {
     /* ignore */
   }
@@ -48,6 +71,25 @@ export interface ChatResponse {
   error?: string;
 }
 
+// ─── Fetch avec timeout (Android n'a pas de timeout par défaut sur fetch) ──
+
+const TIMEOUT_MS = { chat: 30_000, health: 10_000, tts: 60_000 };
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (e: any) {
+    if (e?.name === 'AbortError') {
+      throw new Error(`Délai dépassé (${Math.round(timeoutMs / 1000)}s) — serveur injoignable ?`);
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ─── Chat : POST /api/chat ────────────────────────────
 
 export async function sendChat(
@@ -55,14 +97,18 @@ export async function sendChat(
   message: string,
 ): Promise<ChatResponse> {
   const url = `${config.baseUrl}/api/chat`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(config.apiKey ? { 'x-api-key': config.apiKey } : {}),
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(config.apiKey ? { 'x-api-key': config.apiKey } : {}),
+      },
+      body: JSON.stringify({ message }),
     },
-    body: JSON.stringify({ message }),
-  });
+    TIMEOUT_MS.chat,
+  );
 
   if (res.status === 401 || res.status === 403) {
     throw new Error('Clé API invalide (401/403) — vérifie x-api-key');
@@ -90,7 +136,7 @@ export async function checkHealth(
   config: ChatConfig,
 ): Promise<HealthData | null> {
   const url = `${config.baseUrl}/health`;
-  const res = await fetch(url, { method: 'GET' });
+  const res = await fetchWithTimeout(url, { method: 'GET' }, TIMEOUT_MS.health);
   if (!res.ok) return null;
   return res.json().catch(() => null);
 }
@@ -103,14 +149,18 @@ export async function synthesizeSpeech(
   voice?: string,
 ): Promise<ArrayBuffer> {
   const url = `${config.baseUrl}/api/mario/tts`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(config.apiKey ? { 'x-api-key': config.apiKey } : {}),
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(config.apiKey ? { 'x-api-key': config.apiKey } : {}),
+      },
+      body: JSON.stringify(voice ? { text, voice } : { text }),
     },
-    body: JSON.stringify(voice ? { text, voice } : { text }),
-  });
+    TIMEOUT_MS.tts,
+  );
 
   if (res.status === 401 || res.status === 403) {
     throw new Error('Clé API invalide pour TSS');
