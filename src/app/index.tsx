@@ -28,6 +28,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import {
   sendChat,
   checkHealth,
+  fetchLlmInfo,
   synthesizeSpeech,
   loadConfig,
   loadMessages,
@@ -35,6 +36,7 @@ import {
   clearMessages,
   type ChatConfig,
   type ChatResponse,
+  type LlmInfo,
 } from '@/api';
 import { streamChat } from '@/sse';
 import { useT, fmt } from '@/i18n';
@@ -62,6 +64,7 @@ export default function ChatScreen() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [healthOk, setHealthOk] = useState<boolean | null>(null);
+  const [llm, setLlm] = useState<LlmInfo | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const t = useT();
 
@@ -97,6 +100,7 @@ export default function ChatScreen() {
           checkHealth(c)
             .then((h) => { if (alive) setHealthOk(!!h); })
             .catch(() => { if (alive) setHealthOk(false); });
+          fetchLlmInfo(c).then((info) => { if (alive) setLlm(info); });
         }
       });
       return () => {
@@ -132,6 +136,7 @@ export default function ChatScreen() {
     } catch {
       setHealthOk(false);
     }
+    setLlm(await fetchLlmInfo(config));
   }, [config]);
 
   // Pull-to-refresh : re-teste la santé du serveur
@@ -291,7 +296,14 @@ export default function ChatScreen() {
     >
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>✨ UI Pro</Text>
+        <View style={styles.headerLeft}>
+          <Text style={styles.headerTitle}>✨ UI Pro</Text>
+          {llm && (
+            <Text style={styles.headerModel} numberOfLines={1}>
+              {llm.provider ? `${llm.model} • ${llm.provider}` : llm.model}
+            </Text>
+          )}
+        </View>
         <View style={styles.headerRight}>
           {healthOk !== null && (
             <View style={styles.statusPill}>
@@ -452,6 +464,8 @@ const styles = StyleSheet.create({
 
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 16, backgroundColor: '#FFFFFF' },
   headerTitle: { fontSize: 18, fontWeight: '600', color: '#1F1F1F' },
+  headerLeft: { flexShrink: 1, paddingRight: 8 },
+  headerModel: { fontSize: 11, color: '#5F6368', marginTop: 1 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   iconBtnText: { fontSize: 18 },

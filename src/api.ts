@@ -119,6 +119,13 @@ export interface ChatResponse {
   error?: string;
 }
 
+// ─── LLM actif : modèle + moteur ──────────────────────
+
+export interface LlmInfo {
+  model: string; // ex "liquid/lfm2.5-1.2b" — modèle par défaut du chat
+  provider: string; // ex "ollama" — moteur résolu, vide si inconnu
+}
+
 // ─── Fetch avec timeout (Android n'a pas de timeout par défaut sur fetch) ──
 
 const TIMEOUT_MS = { chat: 30_000, health: 10_000, tts: 60_000 };
@@ -243,3 +250,51 @@ export async function fetchVoices(
   } catch {}
   return [];
 }
+
+// ─── LLM actif : GET /api/settings (+ /api/models pour le moteur) ──
+
+/**
+ * Renvoie le LLM utilisé par le chat : le modèle par défaut du backend
+ * (`settings.model_fast`, appliqué par POST /api/stream quand aucun modèle
+ * n'est fourni) et son moteur (ollama / lmstudio / lemonade…), résolu via
+ * /api/models comme le fait le frontend Next.
+ * Ne lève jamais : renvoie `null` si le backend est injoignable.
+ */
+export async function fetchLlmInfo(config: ChatConfig): Promise<LlmInfo | null> {
+  const headers: Record<string, string> = config.apiKey ? { 'x-api-key': config.apiKey } : {};
+  try {
+    const sRes = await fetchWithTimeout(
+      `${config.baseUrl}/api/settings`,
+      { method: 'GET', headers },
+      TIMEOUT_MS.health,
+    );
+    if (!sRes.ok) return null;
+    const s: any = await sRes.json().catch(() => null);
+    const model = typeof s?.model_fast === 'string' ? s.model_fast.trim() : '';
+    if (!model) return null;
+
+    // Moteur résolu via la découverte de modèles (nom → backend)
+    let provider = '';
+    try {
+      const mRes = await fetchWithTimeout(
+        `${config.baseUrl}/api/models`,
+        { method: 'GET', headers },
+        TIMEOUT_MS.health,
+      );
+      if (mRes.ok) {
+        const m: any = await mRes.json().catch(() => null);
+        const found = Array.isArray(m?.models)
+          ? m.models.find((x: any) => x?.name === model)
+          : undefined;
+        if (found && typeof found.backend === 'string') provider = found.backend;
+      }
+    } catch {
+      /* moteur inconnu : on affiche le modèle seul */
+    }
+
+    return { model, provider };
+  } catch {
+    return null;
+  }
+}
+
