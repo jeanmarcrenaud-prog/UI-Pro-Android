@@ -123,7 +123,7 @@ export interface ChatResponse {
 
 export interface LlmInfo {
   model: string; // ex "liquid/lfm2.5-1.2b" — modèle par défaut du chat
-  provider: string; // ex "ollama" — moteur résolu, vide si inconnu
+  provider: string; // ex "ollama" — moteur démarré (/api/mario/status), vide si inconnu
 }
 
 // ─── Fetch avec timeout (Android n'a pas de timeout par défaut sur fetch) ──
@@ -251,47 +251,39 @@ export async function fetchVoices(
   return [];
 }
 
-// ─── LLM actif : GET /api/settings (+ /api/models pour le moteur) ──
+// ─── LLM actif : GET /api/settings (modèle) + /api/mario/status (moteur) ──
 
 /**
- * Renvoie le LLM utilisé par le chat : le modèle par défaut du backend
- * (`settings.model_fast`, appliqué par POST /api/stream quand aucun modèle
- * n'est fourni) et son moteur (ollama / lmstudio / lemonade…), résolu via
- * /api/models comme le fait le frontend Next.
- * Ne lève jamais : renvoie `null` si le backend est injoignable.
+ * Renvoie le LLM actif : le modèle par défaut du backend (`settings.model_fast`,
+ * appliqué par POST /api/stream quand aucun modèle n'est fourni) et le moteur
+ * réellement démarré (`llm_service` de /api/mario/status : ollama / lmstudio /
+ * lemonade…), indépendamment du modèle.
+ * Ne lève jamais : renvoie `null` si les deux sont indisponibles.
  */
 export async function fetchLlmInfo(config: ChatConfig): Promise<LlmInfo | null> {
   const headers: Record<string, string> = config.apiKey ? { 'x-api-key': config.apiKey } : {};
   try {
-    const sRes = await fetchWithTimeout(
-      `${config.baseUrl}/api/settings`,
-      { method: 'GET', headers },
-      TIMEOUT_MS.health,
-    );
-    if (!sRes.ok) return null;
-    const s: any = await sRes.json().catch(() => null);
-    const model = typeof s?.model_fast === 'string' ? s.model_fast.trim() : '';
-    if (!model) return null;
+    const [sRes, mRes] = await Promise.all([
+      fetchWithTimeout(`${config.baseUrl}/api/settings`, { method: 'GET', headers }, TIMEOUT_MS.health),
+      fetchWithTimeout(`${config.baseUrl}/api/mario/status`, { method: 'GET', headers }, TIMEOUT_MS.health),
+    ]);
 
-    // Moteur résolu via la découverte de modèles (nom → backend)
-    let provider = '';
-    try {
-      const mRes = await fetchWithTimeout(
-        `${config.baseUrl}/api/models`,
-        { method: 'GET', headers },
-        TIMEOUT_MS.health,
-      );
-      if (mRes.ok) {
-        const m: any = await mRes.json().catch(() => null);
-        const found = Array.isArray(m?.models)
-          ? m.models.find((x: any) => x?.name === model)
-          : undefined;
-        if (found && typeof found.backend === 'string') provider = found.backend;
-      }
-    } catch {
-      /* moteur inconnu : on affiche le modèle seul */
+    // Modèle par défaut utilisé par le chat (POST /api/stream sans modèle explicite)
+    let model = '';
+    if (sRes.ok) {
+      const s: any = await sRes.json().catch(() => null);
+      model = typeof s?.model_fast === 'string' ? s.model_fast.trim() : '';
     }
 
+    // Moteur réellement démarré, indépendant du modèle ("none" = aucun moteur LLM)
+    let provider = '';
+    if (mRes.ok) {
+      const m: any = await mRes.json().catch(() => null);
+      const svc = typeof m?.llm_service === 'string' ? m.llm_service.trim() : '';
+      if (svc && svc !== 'none') provider = svc;
+    }
+
+    if (!model && !provider) return null;
     return { model, provider };
   } catch {
     return null;

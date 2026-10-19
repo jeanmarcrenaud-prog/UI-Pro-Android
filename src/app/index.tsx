@@ -300,7 +300,7 @@ export default function ChatScreen() {
           <Text style={styles.headerTitle}>✨ UI Pro</Text>
           {llm && (
             <Text style={styles.headerModel} numberOfLines={1}>
-              {llm.provider ? `${llm.model} • ${llm.provider}` : llm.model}
+              {[llm.model, llm.provider].filter(Boolean).join(' • ')}
             </Text>
           )}
         </View>
