@@ -7,14 +7,29 @@ import type { ChatConfig } from './api';
 
 const STREAM_TIMEOUT_MS = 180_000; // génération LLM longue possible
 
+/** Erreur levée quand l'utilisateur interrompt la génération (bouton Stop). */
+export class StreamAbortedError extends Error {
+  constructor() {
+    super('Génération interrompue');
+    this.name = 'AbortError';
+  }
+}
+
+export interface StreamChatOptions {
+  /** Permet d'interrompre le flux (bouton Stop de l'InputBar). */
+  signal?: AbortSignal;
+}
+
 /**
  * Envoie un message et stream la réponse token par token.
  * Résout à la fin du flux (`done: true` ou fin de réponse HTTP).
+ * Rejette avec `StreamAbortedError` si `options.signal` est déclenché.
  */
 export function streamChat(
   config: ChatConfig,
   message: string,
   onChunk: (text: string) => void,
+  options?: StreamChatOptions,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -30,9 +45,27 @@ export function streamChat(
     const finish = (err?: Error) => {
       if (settled) return;
       settled = true;
+      options?.signal?.removeEventListener('abort', onAbort);
       if (err) reject(err);
       else resolve();
     };
+
+    const onAbort = () => {
+      try {
+        xhr.abort();
+      } catch {
+        /* déjà terminé */
+      }
+      finish(new StreamAbortedError());
+    };
+
+    if (options?.signal) {
+      if (options.signal.aborted) {
+        onAbort();
+        return;
+      }
+      options.signal.addEventListener('abort', onAbort);
+    }
 
     const handlePayload = (payload: string) => {
       let content: string | null = null;
@@ -41,7 +74,11 @@ export function streamChat(
 
       // 1) JSON strict (protocole unifié, si monté plus tard)
       try {
-        const d = JSON.parse(payload) as { content?: unknown; done?: unknown; error?: unknown };
+        const d = JSON.parse(payload) as {
+          content?: unknown;
+          done?: unknown;
+          error?: unknown;
+        };
         if (typeof d.content === 'string') content = d.content;
         if (d.done === true) done = true;
         if (d.error) error = String(d.error);
@@ -80,7 +117,8 @@ export function streamChat(
       finish();
     };
     xhr.onerror = () => finish(new Error('Réseau — serveur injoignable'));
-    xhr.ontimeout = () => finish(new Error('Délai dépassé (3 min) — génération trop longue ?'));
+    xhr.ontimeout = () =>
+      finish(new Error('Délai dépassé (3 min) — génération trop longue ?'));
 
     xhr.send(JSON.stringify({ message }));
   });

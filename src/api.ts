@@ -5,6 +5,8 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
+import type { PersistedMsg } from './types';
+
 
 const CONFIG_KEY = 'ui-pro-config';
 const API_KEY_STORE = 'ui-pro-api-key';
@@ -18,12 +20,7 @@ export interface ChatConfig {
   voice?: string; // voix TTS sélectionnée (persistée avec la config)
 }
 
-// Message persisté (sans champ runtime `playing`)
-export interface PersistedMsg {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-}
+// (PersistedMsg : type partagé dans ./types — sans le champ runtime `playing`)
 
 const DEFAULT_CONFIG: ChatConfig = {
   baseUrl: '', // forcé vide : l'utilisateur doit saisir l'IP du serveur (voir ConfigScreen)

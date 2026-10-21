@@ -11,21 +11,19 @@ import {
   StyleSheet,
   Text,
   View,
-  TextInput,
-  TouchableOpacity,
   FlatList,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   RefreshControl,
+  Platform,
 } from 'react-native';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+
   sendChat,
   checkHealth,
   fetchLlmInfo,
@@ -40,20 +38,15 @@ import {
 } from '@/api';
 import { streamChat } from '@/sse';
 import { useT, fmt } from '@/i18n';
+import { colors, spacing } from '@/theme';
+import type { Msg } from '@/types';
 
-// ─── Message de conversation ──────────────────────────
-interface Msg {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  playing?: boolean;
-}
+import Header from '@/components/Header';
+import MessageBubble from '@/components/MessageBubble';
+import InputBar from '@/components/InputBar';
+import SuggestionGrid from '@/components/SuggestionGrid';
 
 const DEFAULT_CONFIG: ChatConfig = { baseUrl: '', apiKey: '' }; // URL forcée vide : config obligatoire (route /config)
-
-// Suggestions de l'état vide (style Gemini) — libellés i18n + emojis
-const SUGGESTION_KEYS = ['sug1', 'sug2', 'sug3', 'sug4'] as const;
-const SUGGESTION_ICONS = ['💻', '🐛', '✍️', '💡'];
 
 // ─── Écran Chat ───────────────────────────────────────
 export default function ChatScreen() {
@@ -67,6 +60,9 @@ export default function ChatScreen() {
   const [llm, setLlm] = useState<LlmInfo | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const t = useT();
+  // En Android edge-to-edge (SDK 35+), le contenu passe sous la barre d'état :
+  // on décale le header et la barre de saisie via les insets safe-area.
+  const insets = useSafeAreaInsets();
 
   // Refs audio (pas de state -> pas de re-render)
   const audioPlayerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
@@ -74,6 +70,7 @@ export default function ChatScreen() {
   const tssReqIdRef = useRef(0);
   const scrollRef = useRef<FlatList<Msg>>(null);
   const msgSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   // Scroll vers le bas quand un nouveau message arrive
   useEffect(() => {
@@ -223,21 +220,32 @@ export default function ChatScreen() {
     ]);
     setLoading(true);
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     let acc = ''; // accumulateur streaming (onChunk reçoit des fragments)
     const patch = (content: string) =>
       setMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, content } : m)));
 
     try {
-      await streamChat(config, trimmed, (chunk) => {
-        acc += chunk;
-        patch(acc);
-      });
+      await streamChat(
+        config,
+        trimmed,
+        (chunk) => {
+          acc += chunk;
+          patch(acc);
+        },
+        { signal: controller.signal }
+      );
       if (!acc) {
         console.warn('Stream SSE vide — repli REST');
         throw new Error('empty');
       }
     } catch (e: any) {
-      if (acc) {
+      if (e?.name === 'AbortError') {
+        // Interruption volontaire : on conserve le texte partiel, aucune erreur affichée
+        if (acc) patch(acc);
+      } else if (acc) {
         // Flux interrompu en cours de route : on garde le texte partiel
         patch(`${acc}\n\n❌ ${e?.message || t.genericError}`);
       } else {
@@ -251,6 +259,7 @@ export default function ChatScreen() {
         }
       }
     } finally {
+      abortRef.current = null;
       setLoading(false);
     }
   }, [loading, config, t]);
@@ -260,9 +269,15 @@ export default function ChatScreen() {
     void sendWith(input);
   }, [sendWith, input]);
 
+  // Arrêt de la génération en cours
+  const stopGeneration = useCallback(() => {
+    abortRef.current?.abort();
+  }, []);
+
   // Cleanup audio à la fermeture
   useEffect(() => {
     return () => {
+      abortRef.current?.abort();
       if (audioPlayerRef.current) {
         try { audioPlayerRef.current.remove(); } catch {}
         audioPlayerRef.current = null;
@@ -273,7 +288,6 @@ export default function ChatScreen() {
       }
     };
   }, []);
-
 
   // Re-test de la santé au retour au premier plan (la pastille ne doit pas mentir)
   useEffect(() => {
@@ -290,59 +304,17 @@ export default function ChatScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Text style={styles.headerTitle}>✨ UI Pro</Text>
-          {llm && (
-            <Text style={styles.headerModel} numberOfLines={1}>
-              {[llm.model, llm.provider].filter(Boolean).join(' • ')}
-            </Text>
-          )}
-        </View>
-        <View style={styles.headerRight}>
-          {healthOk !== null && (
-            <View style={styles.statusPill}>
-              <View style={[styles.statusDot, healthOk ? styles.dotOk : styles.dotBad]} />
-              <Text style={styles.statusText}>{healthOk ? t.connected : t.offline}</Text>
-            </View>
-          )}
-
-          {messages.length > 0 && (
-            <TouchableOpacity
-              onPress={() =>
-                Alert.alert(t.clearTitle, t.clearMessage, [
-                  { text: t.cancel, style: 'cancel' },
-                  {
-                    text: t.clear,
-                    style: 'destructive',
-                    onPress: () => {
-                      clearMessages();
-                      setMessages([]);
-                    },
-                  },
-                ])
-              }
-              style={styles.iconBtn}
-              accessibilityLabel={t.clearTitle}
-            >
-              <Text style={styles.iconBtnText}>🗑️</Text>
-            </TouchableOpacity>
-          )}
-
-          <TouchableOpacity
-            onPress={() => router.push('/config')}
-            style={styles.iconBtn}
-            accessibilityLabel={t.configTitle}
-          >
-            <Text style={styles.iconBtnText}>⚙️</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      <Header
+        llm={llm}
+        healthOk={healthOk}
+        hasMessages={messages.length > 0}
+        onClear={() => {
+          clearMessages();
+          setMessages([]);
+        }}
+        onOpenConfig={() => router.push('/config')}
+      />
 
       {/* Messages */}
       <FlatList
@@ -351,159 +323,85 @@ export default function ChatScreen() {
         keyExtractor={(m) => m.id}
         contentContainerStyle={styles.messages}
         keyboardShouldPersistTaps="always"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#4285F4']} tintColor="#4285F4" />}
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[colors.accent]}
+            tintColor={colors.accent}
+          />
+        }
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <LinearGradient
-              colors={['#4285F4', '#9B72CB', '#D96570']}
+              colors={[colors.accent, colors.accentEnd, '#D96570']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
               style={styles.greetingAccent}
             />
-            <Text style={styles.greeting}>{t.greeting}</Text>
+            <Text style={styles.greeting} accessibilityRole="header">
+              {t.greeting}
+            </Text>
             <Text style={styles.greetingSub}>{t.greetingSub}</Text>
 
-            <View style={styles.sugGrid}>
-              {[0, 2].map((rowIdx) => (
-                <View key={rowIdx} style={styles.sugRow}>
-                  {[rowIdx, rowIdx + 1].map((i) => (
-                    <TouchableOpacity
-                      key={SUGGESTION_KEYS[i]}
-                      style={styles.sugCard}
-                      onPress={() => sendWith(t[SUGGESTION_KEYS[i]])}
-                      disabled={loading}
-                      accessibilityRole="button"
-                    >
-                      <Text style={styles.sugIcon}>{SUGGESTION_ICONS[i]}</Text>
-                      <Text style={styles.sugLabel} numberOfLines={2}>
-                        {t[SUGGESTION_KEYS[i]]}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              ))}
-            </View>
+            <SuggestionGrid
+              loading={loading}
+              onSelect={(label) => void sendWith(label)}
+            />
           </View>
         }
-        ListFooterComponent={loading ? (
-          <View style={styles.loadingRow}>
-            <ActivityIndicator size="large" color="#4285F4" />
-          </View>
-        ) : null}
-        renderItem={({ item: m }) =>
-          m.role === 'user' ? (
-            <View style={styles.bubbleUser}>
-              <Text style={styles.userText}>{m.content}</Text>
-            </View>
-          ) : (
-            <View style={styles.assistantBlock}>
-              <Text style={styles.botText}>{m.content}</Text>
-
-              {m.content.length > 0 && (
-                <TouchableOpacity
-                  onPress={() => playTss(m)}
-                  disabled={!healthOk}
-                  style={[
-                    styles.tssBtn,
-                    m.playing && styles.tssBtnActive,
-                    !healthOk && styles.tssBtnDisabled,
-                  ]}
-                  accessibilityLabel={t.speakAloud}
-                >
-                  {m.playing ? (
-                    <ActivityIndicator size="small" color="#4285F4" />
-                  ) : (
-                    <Text style={styles.tssIcon}>🔊</Text>
-                  )}
-                </TouchableOpacity>
-              )}
-            </View>
-          )
-        }
+        renderItem={({ item, index }) => {
+          const isLast = index === messages.length - 1;
+          const typing =
+            loading && isLast && item.role === 'assistant' && !item.content;
+          return (
+            <MessageBubble
+              msg={item}
+              onPlayTts={playTss}
+              ttsEnabled={!!healthOk}
+              typing={typing}
+            />
+          );
+        }}
       />
 
       {/* Input */}
-      <View style={styles.inputBar}>
-        <View style={styles.inputPill}>
-          <TextInput
-            style={styles.inputField}
-            value={input}
-            onChangeText={setInput}
-            placeholder={t.inputPlaceholder}
-            placeholderTextColor="#80868B"
-          />
-          <TouchableOpacity
-            onPress={() => send()}
-            disabled={!input.trim() || loading}
-            activeOpacity={0.8}
-            accessibilityLabel={t.inputPlaceholder}
-          >
-            <LinearGradient
-              colors={!input.trim() || loading ? ['#DADCE0', '#DADCE0'] : ['#4285F4', '#9B72CB']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.sendBtn}
-            >
-              {loading ? (
-                <ActivityIndicator size="small" color="#4285F4" />
-              ) : (
-                <Text style={[styles.sendIcon, !input.trim() && styles.sendIconOff]}>➤</Text>
-              )}
-            </LinearGradient>
-          </TouchableOpacity>
-        </View>
-      </View>
-    </KeyboardAvoidingView>
+      <InputBar
+        value={input}
+        onChangeText={setInput}
+        onSend={send}
+        onStop={stopGeneration}
+        busy={loading}
+        disabled={!config.baseUrl}
+        bottomInset={insets.bottom}
+      />
+    </View>
   );
 }
 
 // ─── Styles (Material 3 / Gemini) ────────────────────
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
+  container: { flex: 1, backgroundColor: colors.bg },
 
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 16, backgroundColor: '#FFFFFF' },
-  headerTitle: { fontSize: 18, fontWeight: '600', color: '#1F1F1F' },
-  headerLeft: { flexShrink: 1, paddingRight: 8 },
-  headerModel: { fontSize: 11, color: '#5F6368', marginTop: 1 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  iconBtnText: { fontSize: 18 },
-
-  statusPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F0F4F9', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, marginRight: 4 },
-  statusDot: { width: 8, height: 8, borderRadius: 4 },
-  dotOk: { backgroundColor: '#34A853' },
-  dotBad: { backgroundColor: '#EA4335' },
-  statusText: { fontSize: 12, color: '#5F6368', fontWeight: '500' },
-
-  messages: { padding: 16, gap: 14, flexGrow: 1 },
+  messages: { padding: spacing.lg, gap: 14, flexGrow: 1 },
 
   emptyState: { alignItems: 'center', paddingTop: 56 },
   greetingAccent: { width: 56, height: 5, borderRadius: 3, marginBottom: 22 },
-  greeting: { fontSize: 30, fontWeight: '700', color: '#1F1F1F', textAlign: 'center' },
-  greetingSub: { fontSize: 15, color: '#5F6368', textAlign: 'center', marginTop: 8, paddingHorizontal: 32, lineHeight: 22 },
-  sugGrid: { alignSelf: 'stretch', marginTop: 34, gap: 10 },
-  sugRow: { flexDirection: 'row', gap: 10 },
-  sugCard: { flex: 1, backgroundColor: '#F0F4F9', borderRadius: 16, paddingVertical: 16, paddingHorizontal: 14, minHeight: 96 },
-  sugIcon: { fontSize: 18, marginBottom: 8 },
-  sugLabel: { fontSize: 13.5, color: '#1F1F1F', fontWeight: '500', lineHeight: 18 },
-
-  bubbleUser: { alignSelf: 'flex-end', maxWidth: '84%', backgroundColor: '#E8F0FE', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10 },
-  userText: { color: '#1F1F1F', fontSize: 15, lineHeight: 21 },
-  assistantBlock: { alignSelf: 'stretch', paddingVertical: 2 },
-  botText: { color: '#1F1F1F', fontSize: 15, lineHeight: 22 },
-
-  tssBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#F0F4F9', alignItems: 'center', justifyContent: 'center', marginTop: 8 },
-  tssBtnActive: { backgroundColor: '#E8F0FE' },
-  tssBtnDisabled: { opacity: 0.4 },
-  tssIcon: { fontSize: 14 },
-
-  inputBar: { backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 12 },
-  inputPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0F4F9', borderRadius: 28, paddingLeft: 20, paddingRight: 6, minHeight: 56 },
-  inputField: { flex: 1, fontSize: 15, color: '#1F1F1F', paddingVertical: 10, marginRight: 8 },
-  sendBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  sendIcon: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-  sendIconOff: { color: '#9AA0A6' },
-
-  loadingRow: { flexDirection: 'row', marginBottom: 8 },
+  greeting: {
+    fontSize: 30,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    textAlign: 'center',
+  },
+  greetingSub: {
+    fontSize: 15,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.xxl,
+    lineHeight: 22,
+  },
 });

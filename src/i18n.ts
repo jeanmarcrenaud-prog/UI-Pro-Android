@@ -43,6 +43,11 @@ const STRINGS = {
     sug2: 'Aide-moi à corriger un bug',
     sug3: 'Écris un script pour moi',
     sug4: 'Trouve de nouvelles idées',
+    // États de chargement / actions
+    stopGeneration: 'Arrêter la génération',
+    sendMessage: 'Envoyer le message',
+    activeModel: 'Modèle actif',
+    generationStopped: 'Génération interrompue',
   },
   en: {
     configTitle: '⚙️ Configuration',
@@ -74,6 +79,11 @@ const STRINGS = {
     sug2: 'Help me fix a bug',
     sug3: 'Write me a script',
     sug4: 'Help me find new ideas',
+    // Loading states / actions
+    stopGeneration: 'Stop generating',
+    sendMessage: 'Send message',
+    activeModel: 'Active model',
+    generationStopped: 'Generation stopped',
   },
 } as const;
 

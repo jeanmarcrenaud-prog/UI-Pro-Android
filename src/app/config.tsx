@@ -3,11 +3,23 @@
 // Sauvegarde puis retour au chat (la config est relue au focus du chat).
 
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { fetchVoices, loadConfig, saveConfig, type ChatConfig } from '@/api';
 import { useT, setLang, getLang, type Lang } from '@/i18n';
+import { colors, spacing, radius } from '@/theme';
 
 export default function ConfigScreen() {
   const router = useRouter();
@@ -18,6 +30,7 @@ export default function ConfigScreen() {
   const [voices, setVoices] = useState<string[]>([]);
   const [savedConfig, setSavedConfig] = useState<ChatConfig | null>(null);
   const t = useT();
+  const insets = useSafeAreaInsets();
 
   // Charge la config persistée (pré-remplit le formulaire)
   useEffect(() => {
@@ -47,7 +60,8 @@ export default function ConfigScreen() {
     const u = baseUrl.trim().replace(/\/+$/, '');
     const url = /^https?:\/\//.test(u) ? u : `http://${u}`;
     if (!/^https?:\/\/[^\s]+:\d+$/.test(url)) {
-      alert(t.urlInvalid);
+      // React Native n'a pas de `alert()` global : on utilise Alert.alert
+      Alert.alert(t.configTitle, t.urlInvalid);
       return;
     }
     saveConfig({ baseUrl: url, apiKey, voice });
@@ -63,96 +77,182 @@ export default function ConfigScreen() {
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>{t.configTitle}</Text>
-      <Text style={styles.subtitle}>{t.configSubtitle}</Text>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={[
+          styles.scroll,
+          {
+            paddingTop: 48 + insets.top,
+            paddingBottom: spacing.xxl + insets.bottom,
+          },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        <Text style={styles.title} accessibilityRole="header">
+          {t.configTitle}
+        </Text>
+        <Text style={styles.subtitle}>{t.configSubtitle}</Text>
 
-      <TextInput
-        style={styles.input}
-        placeholder={t.serverPlaceholder}
-        value={baseUrl}
-        onChangeText={setBaseUrl}
-        autoCapitalize="none"
-        autoFocus
-      />
-      <Text style={styles.hint}>{t.serverHint}</Text>
-      {baseUrl.trim() !== '' && !baseUrl.includes('https://') && (
-        <Text style={styles.hintWarn}>{t.httpWarning}</Text>
-      )}
+        <TextInput
+          style={styles.input}
+          placeholder={t.serverPlaceholder}
+          placeholderTextColor={colors.textPlaceholder}
+          value={baseUrl}
+          onChangeText={setBaseUrl}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          returnKeyType="next"
+          accessibilityLabel={t.serverPlaceholder}
+        />
+        <Text style={styles.hint}>{t.serverHint}</Text>
+        {baseUrl.trim() !== '' && !baseUrl.includes('https://') && (
+          <Text style={styles.hintWarn}>{t.httpWarning}</Text>
+        )}
 
-      <TextInput
-        style={[styles.input, { height: 44 }]}
-        placeholder={t.apiKeyPlaceholder}
-        secureTextEntry
-        value={apiKey}
-        onChangeText={setApiKey}
-      />
+        <TextInput
+          style={[styles.input, styles.inputShort]}
+          placeholder={t.apiKeyPlaceholder}
+          placeholderTextColor={colors.textPlaceholder}
+          secureTextEntry
+          value={apiKey}
+          onChangeText={setApiKey}
+          autoCapitalize="none"
+          autoCorrect={false}
+          accessibilityLabel={t.apiKeyPlaceholder}
+        />
 
-      {voices.length > 0 && (
-        <>
-          <Text style={styles.voiceTitle}>{t.voicesTitle}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.voiceRow}>
-            {voices.map((v) => (
-              <TouchableOpacity
-                key={v}
-                onPress={() => setVoice(v === voice ? undefined : v)}
-                style={[styles.voiceChip, voice === v ? styles.voiceChipActive : {}]}
+        {voices.length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>{t.voicesTitle}</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}
+            >
+              {voices.map((v) => (
+                <TouchableOpacity
+                  key={v}
+                  onPress={() => setVoice(v === voice ? undefined : v)}
+                  style={[styles.chip, voice === v && styles.chipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: voice === v }}
+                  accessibilityLabel={v}
+                >
+                  <Text style={voice === v ? styles.chipTextActive : styles.chipText}>
+                    {v}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </>
+        )}
+
+        <Text style={styles.sectionTitle}>{t.languageTitle}</Text>
+        <View style={styles.chipRow}>
+          {(['fr', 'en'] as Lang[]).map((l) => (
+            <TouchableOpacity
+              key={l}
+              onPress={() => setLang(l)}
+              style={[styles.chip, getLang() === l && styles.chipActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: getLang() === l }}
+              accessibilityLabel={l.toUpperCase()}
+            >
+              <Text
+                style={getLang() === l ? styles.chipTextActive : styles.chipText}
               >
-                <Text style={voice === v ? styles.voiceChipTextActive : styles.voiceChipText}>{v}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </>
-      )}
+                {l.toUpperCase()}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
 
-      <Text style={styles.voiceTitle}>{t.languageTitle}</Text>
-      <View style={styles.langRow}>
-        {(['fr', 'en'] as Lang[]).map((l) => (
-          <TouchableOpacity
-            key={l}
-            onPress={() => setLang(l)}
-            style={[styles.voiceChip, getLang() === l ? styles.voiceChipActive : {}]}
-          >
-            <Text style={getLang() === l ? styles.voiceChipTextActive : styles.voiceChipText}>
-              {l.toUpperCase()}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <TouchableOpacity onPress={handleSave} style={styles.btnPrimary}>
-        <Text style={styles.btnText}>{t.saveConnect}</Text>
-      </TouchableOpacity>
-    </View>
+        <TouchableOpacity
+          onPress={handleSave}
+          style={styles.btnPrimary}
+          accessibilityRole="button"
+          accessibilityLabel={t.saveConnect}
+        >
+          <Text style={styles.btnText}>{t.saveConnect}</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 // ─── Styles ──────────────────────────────────────────
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f6fb', paddingTop: 48 },
-  title: { fontSize: 30, fontWeight: '700', color: '#1e293b', paddingHorizontal: 24 },
-  subtitle: { fontSize: 15, color: '#64748b', paddingHorizontal: 24, marginBottom: 24 },
+  container: { flex: 1, backgroundColor: colors.configBg },
+  scroll: { paddingTop: 48, paddingBottom: spacing.xxl },
+  title: {
+    fontSize: 30,
+    fontWeight: '700',
+    color: colors.configTitle,
+    paddingHorizontal: spacing.xl,
+  },
+  subtitle: {
+    fontSize: 15,
+    color: colors.configSubtitle,
+    paddingHorizontal: spacing.xl,
+    marginBottom: spacing.xl,
+  },
   input: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
+    backgroundColor: colors.configInput,
+    borderRadius: radius.sm,
     padding: 14,
-    marginVertical: 8,
+    marginVertical: spacing.sm,
+    marginHorizontal: spacing.xl,
     height: 50,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    color: '#1e293b',
+    borderColor: colors.border,
+    color: colors.configInputText,
     fontSize: 15,
   },
-  btnPrimary: { backgroundColor: '#7c3aed', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginVertical: 8, marginHorizontal: 24 },
-  btnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-
-  voiceTitle: { fontSize: 14, fontWeight: '600', color: '#1e293b', paddingHorizontal: 24, marginBottom: 8 },
-  voiceRow: { gap: 8, paddingHorizontal: 24, marginBottom: 16 },
-  langRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 24, marginBottom: 16 },
-  voiceChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0' },
-  voiceChipActive: { backgroundColor: '#7c3aed', borderColor: '#7c3aed' },
-  voiceChipText: { color: '#475569', fontSize: 13 },
-  voiceChipTextActive: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  hint: { color: '#64748b', fontSize: 12, paddingHorizontal: 24, marginBottom: 10 },
-  hintWarn: { color: '#b45309', fontSize: 12, paddingHorizontal: 24, marginBottom: 10 },
+  inputShort: { height: 44 },
+  btnPrimary: {
+    backgroundColor: colors.configCta,
+    borderRadius: radius.sm,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginVertical: spacing.sm,
+    marginHorizontal: spacing.xl,
+  },
+  btnText: { color: colors.textOnAccent, fontSize: 16, fontWeight: '600' },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.configTitle,
+    paddingHorizontal: spacing.xl,
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  chipRow: { gap: spacing.sm, paddingHorizontal: spacing.xl, marginBottom: spacing.lg },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.full,
+    backgroundColor: colors.configInput,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  chipActive: { backgroundColor: colors.configCta, borderColor: colors.configCta },
+  chipText: { color: colors.configChipText, fontSize: 13 },
+  chipTextActive: { color: colors.textOnAccent, fontSize: 13, fontWeight: '600' },
+  hint: {
+    color: colors.configSubtitle,
+    fontSize: 12,
+    paddingHorizontal: spacing.xl,
+    marginBottom: 10,
+  },
+  hintWarn: {
+    color: colors.warning,
+    fontSize: 12,
+    paddingHorizontal: spacing.xl,
+    marginBottom: 10,
+  },
 });
