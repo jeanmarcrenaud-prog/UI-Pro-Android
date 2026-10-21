@@ -66,6 +66,7 @@ export default function InputBar({
             onPress={onStop}
             style={styles.stopBtn}
             activeOpacity={0.8}
+hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel={t.stopGeneration}
           >
@@ -76,6 +77,7 @@ export default function InputBar({
             onPress={onSend}
             disabled={!canSend}
             activeOpacity={0.8}
+hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel={t.sendMessage}
             accessibilityState={{ disabled: !canSend }}

@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   userText: { color: colors.textPrimary, fontSize: 15, lineHeight: 21 },
-  assistantBlock: { alignSelf: 'stretch', paddingVertical: 2 },
+  assistantBlock: { alignSelf: 'stretch', paddingVertical: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
   botText: { color: colors.textPrimary, fontSize: 15, lineHeight: 22 },
   tssBtn: {
     width: 40,

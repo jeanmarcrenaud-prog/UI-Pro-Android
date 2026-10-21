@@ -49,7 +49,12 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+borderRadius: radius.md,
+shadowColor: '#000',
+shadowOffset: { width: 0, height: 1 },
+shadowOpacity: 0.05,
+shadowRadius: 2,
+elevation: 1,
     paddingVertical: spacing.lg,
     paddingHorizontal: 14,
     minHeight: 96,

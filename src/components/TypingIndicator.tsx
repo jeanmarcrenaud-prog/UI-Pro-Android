@@ -4,7 +4,8 @@ import { Animated, View, StyleSheet } from 'react-native';
 import { colors } from '@/theme';
 
 const DOT_COUNT = 3;
-const DOT_DURATION_MS = 380;
+
+const DOT_DURATION_MS = 450;
 
 /**
  * Indicateur « en train d'écrire » — animation d'opacité native (useNativeDriver)
@@ -42,7 +43,7 @@ export default function TypingIndicator() {
   }, [opacities]);
 
   return (
-    <View style={styles.row} accessibilityRole="progressbar">
+    <View style={styles.row} accessibilityRole="progressbar" accessibilityLiveRegion="polite">
       {opacities.map((opacity, i) => (
         <Animated.View key={i} style={[styles.dot, { opacity }]} />
       ))}

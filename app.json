@@ -48,6 +48,12 @@
       "expo-secure-store",
       "expo-localization",
       "expo-router"
-    ]
+    ],
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/eeda8c9f-558c-42e5-975c-596d997fdafa"
+    }
   }
 }

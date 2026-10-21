@@ -135,6 +135,12 @@ export default function ChatScreen() {
     }
     setLlm(await fetchLlmInfo(config));
   }, [config]);
+useEffect(() => {
+  if (config.baseUrl) {
+    fetchLlmInfo(config).then((info) => setLlm(info))
+  }
+}, [config, config.baseUrl]);
+
 
   // Pull-to-refresh : re-teste la santé du serveur
   const onRefresh = useCallback(async () => {
