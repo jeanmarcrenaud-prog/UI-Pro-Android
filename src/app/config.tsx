@@ -17,7 +17,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { fetchVoices, loadConfig, saveConfig, type ChatConfig } from '@/api';
+import { fetchVoices, loadConfig, saveConfig, fetchModels, type ChatConfig, type ModelInfo } from '@/api';
 import { useT, setLang, getLang, type Lang } from '@/i18n';
 import { colors, spacing, radius } from '@/theme';
 
@@ -27,6 +27,10 @@ export default function ConfigScreen() {
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [voice, setVoice] = useState<string | undefined>(undefined);
+
+
+  const [model, setModel] = useState<string>('');
+  const [models, setModels] = useState<ModelInfo[]>([]);
   const [voices, setVoices] = useState<string[]>([]);
   const [savedConfig, setSavedConfig] = useState<ChatConfig | null>(null);
   const t = useT();
@@ -34,11 +38,12 @@ export default function ConfigScreen() {
 
   // Charge la config persistée (pré-remplit le formulaire)
   useEffect(() => {
-    loadConfig().then((c) => {
-      setBaseUrl(c.baseUrl);
-      setApiKey(c.apiKey);
-      setVoice(c.voice);
-      setSavedConfig(c);
+    loadConfig().then((cfg) => {
+      setBaseUrl(cfg.baseUrl);
+      setApiKey(cfg.apiKey);
+      setVoice(cfg.voice);
+      setModel(cfg.model || '');
+      setSavedConfig(cfg);
       setReady(true);
     });
   }, []);
@@ -55,6 +60,12 @@ export default function ConfigScreen() {
     };
   }, [savedConfig]);
 
+  // Liste des modèles LLM disponibles (silencieux si le serveur est injoignable)
+  useEffect(() => {
+    if (!savedConfig) return;
+    fetchModels(savedConfig).then((v) => setModels(v));
+  }, [savedConfig]);
+
   const handleSave = () => {
     // Normalisation de l'URL (M3) : éviter double slash / URL relative
     const u = baseUrl.trim().replace(/\/+$/, '');
@@ -64,7 +75,7 @@ export default function ConfigScreen() {
       Alert.alert(t.configTitle, t.urlInvalid);
       return;
     }
-    saveConfig({ baseUrl: url, apiKey, voice });
+    saveConfig({ baseUrl: url, apiKey, voice, model });
     if (router.canGoBack()) {
       router.back();
     } else {
@@ -149,6 +160,37 @@ export default function ConfigScreen() {
                 </TouchableOpacity>
               ))}
             </ScrollView>
+          </>
+        )}
+
+        {models.length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>Modèle LLM</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}
+            >
+              {models.map((m) => (
+                <TouchableOpacity
+                  key={m.name}
+                  onPress={() => setModel(m.name === model ? '' : m.name)}
+                  style={[styles.chip, m.name === model && styles.chipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: m.name === model }}
+                  accessibilityLabel={m.is_loaded ? `${m.name} (chargé)` : m.name}
+                >
+                  <Text
+                    style={m.name === model ? styles.chipTextActive : styles.chipText}
+                    numberOfLines={2}
+                  >
+                    {m.name}
+                    {m.size ? ` ( ${m.size} )` : ''}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <Text style={styles.hint}>Modèle par défaut (vide) : le backend utilise son réglage.</Text>
           </>
         )}
 

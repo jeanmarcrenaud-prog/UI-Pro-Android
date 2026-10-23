@@ -18,6 +18,15 @@ export interface ChatConfig {
   baseUrl: string; // ex "http://192.168.0.50:8000"
   apiKey: string;
   voice?: string; // voix TTS sélectionnée (persistée avec la config)
+  model?: string; // modèle LLM choisi dans la config (persisté, '' = défaut backend)
+}
+
+// Modèle exposé par GET /api/models (backend local : LM Studio / Ollama)
+export interface ModelInfo {
+  name: string; // ex "qwen3.8-27b" — nom tel que retourné par GET /api/models
+  backend: string; // "ollama" | "lmstudio" | ... — moteur qui le sert
+  size?: string; // ex "27B" — taille (paramètres)
+  is_loaded?: boolean; // true si déjà chargé en mémoire (choix recommandé pour la rapidité)
 }
 
 // (PersistedMsg : type partagé dans ./types — sans le champ runtime `playing`)
@@ -42,7 +51,8 @@ export async function loadConfig(): Promise<ChatConfig> {
       }
       const apiKey = (await SecureStore.getItemAsync(API_KEY_STORE, KEY_OPTS)) ?? '';
       const voice = typeof parsed.voice === 'string' && parsed.voice ? parsed.voice : undefined;
-      return { baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : '', apiKey, voice };
+      const model = typeof parsed.model === 'string' && parsed.model ? parsed.model : undefined;
+      return { baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : '', apiKey, voice, model };
     }
   } catch {
     /* pas de storage -> default */
@@ -53,7 +63,7 @@ export async function loadConfig(): Promise<ChatConfig> {
 export async function saveConfig(config: ChatConfig): Promise<void> {
   try {
     // La clé API ne passe jamais par AsyncStorage (texte clair) → SecureStore (Keystore/Keychain)
-    await AsyncStorage.setItem(CONFIG_KEY, JSON.stringify({ baseUrl: config.baseUrl, voice: config.voice }));
+    await AsyncStorage.setItem(CONFIG_KEY, JSON.stringify({ baseUrl: config.baseUrl, voice: config.voice, model: config.model }));
     if (config.apiKey) {
       await SecureStore.setItemAsync(API_KEY_STORE, config.apiKey, KEY_OPTS);
     } else {
@@ -157,7 +167,7 @@ export async function sendChat(
         'Content-Type': 'application/json',
         ...(config.apiKey ? { 'x-api-key': config.apiKey } : {}),
       },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify({ message, ...(config.model ? { model: config.model } : {}) }),
     },
     TIMEOUT_MS.chat,
   );
@@ -286,4 +296,36 @@ export async function fetchLlmInfo(config: ChatConfig): Promise<LlmInfo | null> 
     return null;
   }
 }
+// ─── Modèles LLM disponibles : GET /api/models ──────────────────
 
+/**
+ * Liste des modèles LLM exposés par le backend local (LM Studio / Ollama).
+ * Chaque modèle porte son nom, son moteur et sa taille ; is_loaded indique
+ * s'il est déjà chargé en mémoire (choix recommandé pour la rapidité).
+ * Ne lève jamais — renvoie une liste vide défensive si injoignable.
+ */
+export async function fetchModels(config: ChatConfig): Promise<ModelInfo[]> {
+  const headers: Record<string, string> = config.apiKey ? { 'x-api-key': config.apiKey } : {};
+  try {
+    const res = await fetchWithTimeout(
+      `${config.baseUrl}/api/models`,
+      { method: 'GET', headers },
+      TIMEOUT_MS.health,
+    );
+    if (!res.ok) return [];
+    const d: any = await res.json().catch(() => null);
+    const arr: any[] = Array.isArray(d?.models) ? d.models : [];
+    return arr.map((m) => {
+      const name = typeof m?.name === 'string' ? m.name.trim() : '';
+      if (!name) return { name, backend: '' };
+      return {
+        name,
+        backend: typeof m?.backend === 'string' ? m.backend : '',
+        size: typeof m?.size === 'string' ? m.size : undefined,
+        is_loaded: typeof m?.is_loaded === 'boolean' ? m.is_loaded : false,
+      };
+    });
+  } catch {
+    return [];
+  }
+}

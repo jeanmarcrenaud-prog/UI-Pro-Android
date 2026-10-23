@@ -120,6 +120,8 @@ export function streamChat(
     xhr.ontimeout = () =>
       finish(new Error('Délai dépassé (3 min) — génération trop longue ?'));
 
-    xhr.send(JSON.stringify({ message }));
+    const body: { message: string; model?: string } = { message };
+  if (config.model) body.model = config.model;
+  xhr.send(JSON.stringify(body));
   });
 }
