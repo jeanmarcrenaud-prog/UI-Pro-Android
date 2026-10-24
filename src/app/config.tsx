@@ -16,10 +16,9 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
 import { fetchVoices, loadConfig, saveConfig, fetchModels, type ChatConfig, type ModelInfo } from '@/api';
 import { useT, setLang, getLang, type Lang } from '@/i18n';
-import { colors, spacing, radius } from '@/theme';
+import { colors, spacing, radius, sendGradient } from '@/theme';
 
 export default function ConfigScreen() {
   const router = useRouter();
@@ -27,9 +26,12 @@ export default function ConfigScreen() {
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [voice, setVoice] = useState<string | undefined>(undefined);
-
-
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [model, setModel] = useState<string>('');
+  const [model_fast, setModel_fast] = useState<string>('');
+  const [model_reasoning, setModel_reasoning] = useState<string>('');
+  const [model_code, setModel_code] = useState<string>('');
+  const [active_preset, setActivePreset] = useState<string>('fast');
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [voices, setVoices] = useState<string[]>([]);
   const [savedConfig, setSavedConfig] = useState<ChatConfig | null>(null);
@@ -42,6 +44,7 @@ export default function ConfigScreen() {
       setBaseUrl(cfg.baseUrl);
       setApiKey(cfg.apiKey);
       setVoice(cfg.voice);
+      setTheme(cfg.theme || 'light');
       setModel(cfg.model || '');
       setSavedConfig(cfg);
       setReady(true);
@@ -63,7 +66,19 @@ export default function ConfigScreen() {
   // Liste des modèles LLM disponibles (silencieux si le serveur est injoignable)
   useEffect(() => {
     if (!savedConfig) return;
+    let alive = true;
     fetchModels(savedConfig).then((v) => setModels(v));
+    return () => {
+      alive = false;
+    };
+  }, [savedConfig]);
+
+  // Chargement des modèles à VRAM (silencieux si le serveur est injoignable)
+  useEffect(() => {
+    if (!savedConfig) return;
+    let alive = true;
+    // Charger les modèles VRAM après avoir la config
+    // Cela se fait via le bouton "Charger" dans le picker
   }, [savedConfig]);
 
   const handleSave = () => {
@@ -75,7 +90,7 @@ export default function ConfigScreen() {
       Alert.alert(t.configTitle, t.urlInvalid);
       return;
     }
-    saveConfig({ baseUrl: url, apiKey, voice, model });
+    saveConfig({ baseUrl: url, apiKey, voice, model, theme });
     if (router.canGoBack()) {
       router.back();
     } else {
@@ -136,6 +151,112 @@ export default function ConfigScreen() {
           autoCorrect={false}
           accessibilityLabel={t.apiKeyPlaceholder}
         />
+
+        {voices.length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>{t.voicesTitle}</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}
+            >
+              {voices.map((v) => (
+                <TouchableOpacity
+                  key={v}
+                  onPress={() => setVoice(v === voice ? undefined : v)}
+                  style={[styles.chip, voice === v && styles.chipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: voice === v }}
+                  accessibilityLabel={v}
+                >
+                  <Text style={voice === v ? styles.chipTextActive : styles.chipText}>
+                    {v}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </>
+        )}
+
+        {models.length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>Modèle LLM</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}
+            >
+              {models.map((m) => (
+                <TouchableOpacity
+                  key={m.name}
+                  onPress={() => setModel(m.name === model ? '' : m.name)}
+                  style={[styles.chip, m.name === model && styles.chipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: m.name === model }}
+                  accessibilityLabel={m.is_loaded ? `${m.name} (chargé)` : m.name}
+                >
+                  <Text
+                    style={m.name === model ? styles.chipTextActive : styles.chipText}
+                    numberOfLines={2}
+                  >
+                    {m.name}
+                    {m.size ? ` ( ${m.size} )` : ''}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <Text style={styles.hint}>Modèle par défaut (vide) : le backend utilise son réglage.</Text>
+          </>
+        )}
+
+        <Text style={styles.sectionTitle}>Thème</Text>
+        <View style={styles.chipRow}>
+          {['light', 'dark'].map((t) => (
+            <TouchableOpacity
+              key={t}
+              onPress={() => setTheme(t)}
+              style={[styles.chip, theme === t && styles.chipActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: theme === t }}
+              accessibilityLabel={t.charAt(0).toUpperCase() + t.slice(1)}
+            >
+              <Text
+                style={theme === t ? styles.chipTextActive : styles.chipText}
+              >
+                {t.charAt(0).toUpperCase() + t.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {active_preset.length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>Model Preset</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}
+            >
+              {['light', 'balanced', 'heavy'].map((p) => (
+                <TouchableOpacity
+                  key={p}
+                  onPress={() => setActivePreset(active_preset === p ? '' : p)}
+                  style={[styles.chip, active_preset === p && styles.chipActive]}
+                  accessibilityRole='button'
+                  accessibilityState={{ selected: active_preset === p }}
+                  accessibilityLabel={p}
+                >
+                  <Text
+                    style={active_preset === p ? styles.chipTextActive : styles.chipText}
+                  >
+                    {p}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <Text style={styles.hint}>Default: backend setting</Text>
+          </>
+        )}
 
         {voices.length > 0 && (
           <>

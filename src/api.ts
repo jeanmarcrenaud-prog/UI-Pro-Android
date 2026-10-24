@@ -19,7 +19,7 @@ export interface ChatConfig {
   apiKey: string;
   voice?: string; // voix TTS sélectionnée (persistée avec la config)
   model?: string; // modèle LLM choisi dans la config (persisté, '' = défaut backend)
-}
+  theme?: 'light' | 'dark'; // thème de l'interface (persisté)
 
 // Modèle exposé par GET /api/models (backend local : LM Studio / Ollama)
 export interface ModelInfo {
@@ -51,8 +51,9 @@ export async function loadConfig(): Promise<ChatConfig> {
       }
       const apiKey = (await SecureStore.getItemAsync(API_KEY_STORE, KEY_OPTS)) ?? '';
       const voice = typeof parsed.voice === 'string' && parsed.voice ? parsed.voice : undefined;
-      const model = typeof parsed.model === 'string' && parsed.model ? parsed.model : undefined;
-      return { baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : '', apiKey, voice, model };
+const model = typeof parsed.model === 'string' && parsed.model ? parsed.model : undefined;
+      const theme = typeof parsed.theme === 'string' && parsed.theme ? parsed.theme : 'light';
+      return { baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : '', apiKey, voice, model, theme };
     }
   } catch {
     /* pas de storage -> default */
@@ -63,7 +64,7 @@ export async function loadConfig(): Promise<ChatConfig> {
 export async function saveConfig(config: ChatConfig): Promise<void> {
   try {
     // La clé API ne passe jamais par AsyncStorage (texte clair) → SecureStore (Keystore/Keychain)
-    await AsyncStorage.setItem(CONFIG_KEY, JSON.stringify({ baseUrl: config.baseUrl, voice: config.voice, model: config.model }));
+    await AsyncStorage.setItem(CONFIG_KEY, JSON.stringify({ baseUrl: config.baseUrl, voice: config.voice, model: config.model, theme: config.theme }));
     if (config.apiKey) {
       await SecureStore.setItemAsync(API_KEY_STORE, config.apiKey, KEY_OPTS);
     } else {
