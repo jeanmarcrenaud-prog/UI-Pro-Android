@@ -214,7 +214,7 @@ export default function ConfigScreen() {
           {['light', 'dark'].map((t) => (
             <TouchableOpacity
               key={t}
-              onPress={() => setTheme(t)}
+              onPress={() => setTheme(t as 'light' | 'dark')}
               style={[styles.chip, theme === t && styles.chipActive]}
               accessibilityRole="button"
               accessibilityState={{ selected: theme === t }}

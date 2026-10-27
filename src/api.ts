@@ -20,6 +20,7 @@ export interface ChatConfig {
   voice?: string; // voix TTS sélectionnée (persistée avec la config)
   model?: string; // modèle LLM choisi dans la config (persisté, '' = défaut backend)
   theme?: 'light' | 'dark'; // thème de l'interface (persisté)
+}
 
 // Modèle exposé par GET /api/models (backend local : LM Studio / Ollama)
 export interface ModelInfo {
