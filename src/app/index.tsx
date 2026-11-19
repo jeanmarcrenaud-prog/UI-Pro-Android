@@ -70,6 +70,7 @@ export default function ChatScreen() {
   const tssReqIdRef = useRef(0);
   const scrollRef = useRef<FlatList<Msg>>(null);
   const msgSeqRef = useRef(0);
+  const messagesRef = useRef<Msg[]>([]);
   const abortRef = useRef<AbortController | null>(null);
 
   // Scroll vers le bas quand un nouveau message arrive
@@ -115,9 +116,9 @@ export default function ChatScreen() {
     });
   }, []);
 
-  // Persiste l'historique à chaque changement
+  // Maintient une ref à jour des messages (évite la stale closure dans sendWith)
   useEffect(() => {
-    if (messages.length > 0) saveMessages(messages);
+    messagesRef.current = messages;
   }, [messages]);
 
   // Mode audio : audible même avec le switch silencieux (iOS) / ringer silencieux (Android)
@@ -135,11 +136,7 @@ export default function ChatScreen() {
     }
     setLlm(await fetchLlmInfo(config));
   }, [config]);
-useEffect(() => {
-  if (config.baseUrl) {
-    fetchLlmInfo(config).then((info) => setLlm(info))
-  }
-}, [config, config.baseUrl]);
+
 
 
   // Pull-to-refresh : re-teste la santé du serveur
@@ -266,6 +263,9 @@ useEffect(() => {
       }
     } finally {
       abortRef.current = null;
+      // Persiste l'historique une seule fois à la fin de la génération
+      // (au lieu d'à chaque token du streaming SSE).
+      saveMessages(messagesRef.current);
       setLoading(false);
     }
   }, [loading, config, t]);

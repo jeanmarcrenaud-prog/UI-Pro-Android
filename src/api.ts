@@ -250,9 +250,9 @@ export async function fetchVoices(
 ): Promise<string[]> {
   try {
     const url = `${config.baseUrl}/api/mario/voices`;
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       headers: config.apiKey ? { 'x-api-key': config.apiKey } : {},
-    });
+    }, TIMEOUT_MS.health);
     if (!res.ok) return [];
     const d: any = await res.json().catch(() => ({}));
     if (Array.isArray(d.voices)) return d.voices;
