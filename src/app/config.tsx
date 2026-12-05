@@ -18,7 +18,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fetchVoices, loadConfig, saveConfig, fetchModels, type ChatConfig, type ModelInfo } from '@/api';
 import { useT, setLang, getLang, type Lang } from '@/i18n';
-import { colors, spacing, radius, sendGradient } from '@/theme';
+import { colors, spacing, radius } from '@/theme';
 
 export default function ConfigScreen() {
   const router = useRouter();
@@ -28,9 +28,6 @@ export default function ConfigScreen() {
   const [voice, setVoice] = useState<string | undefined>(undefined);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [model, setModel] = useState<string>('');
-  const [model_fast, setModel_fast] = useState<string>('');
-  const [model_reasoning, setModel_reasoning] = useState<string>('');
-  const [model_code, setModel_code] = useState<string>('');
   const [active_preset, setActivePreset] = useState<string>('fast');
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [voices, setVoices] = useState<string[]>([]);
@@ -67,18 +64,12 @@ export default function ConfigScreen() {
   useEffect(() => {
     if (!savedConfig) return;
     let alive = true;
-    fetchModels(savedConfig).then((v) => setModels(v));
+    fetchModels(savedConfig).then((v) => {
+      if (alive) setModels(v);
+    });
     return () => {
       alive = false;
     };
-  }, [savedConfig]);
-
-  // Chargement des modèles à VRAM (silencieux si le serveur est injoignable)
-  useEffect(() => {
-    if (!savedConfig) return;
-    let alive = true;
-    // Charger les modèles VRAM après avoir la config
-    // Cela se fait via le bouton "Charger" dans le picker
   }, [savedConfig]);
 
   const handleSave = () => {
