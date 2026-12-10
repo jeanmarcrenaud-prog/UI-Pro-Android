@@ -23,7 +23,9 @@ import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
+// ⚠ `expo-file-system` (index) expose les fonctions legacy en "throw in runtime"
+// (SDK 57) — le sous-export `/legacy` fournit les vraies implémentations.
+import * as FileSystem from 'expo-file-system/legacy';
 
 import {
   sendChat,
@@ -235,7 +237,11 @@ export default function ChatScreen() {
           encoding: FileSystem.EncodingType.Base64,
         });
       } catch {
-        /* lecture base64 échouée : l'image sera affichée mais non envoyée */
+        /* lecture échouée : on prévient l'utilisateur plutôt que d'envoyer du vide */
+      }
+      if (!base64) {
+        Alert.alert(t.imageReadErrorTitle, t.imageReadErrorBody);
+        return;
       }
       setSelectedImage({
         uri,
