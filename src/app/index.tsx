@@ -289,24 +289,26 @@ export default function ChatScreen() {
   // Envoi d'un message de chat — streaming SSE (repli REST si flux vide)
   const sendWith = useCallback(async (raw: string) => {
     const trimmed = raw.trim();
-    if (!trimmed || loading) return;
+    // Un envoi image seule (sans texte) est autorisé
+    if ((!trimmed && !selectedImage) || loading) return;
     setInput('');
     setNetworkError(null); // envoi lancé = serveur joignable
 
     const userId = `${Date.now().toString(36)}-${++msgSeqRef.current}`;
     const botId = `${Date.now().toString(36)}-${++msgSeqRef.current}`;
-    // Contenu utilisateur : texte seul, ou texte + image (format OpenAI multimodal)
-    const userContent: string | ContentPart[] = selectedImage
-      ? [
-          { type: 'text', text: trimmed },
-          {
-            type: 'image_url',
-            image_url: {
-              url: `data:${selectedImage.mimeType};base64,${selectedImage.base64}`,
-            },
-          },
-        ]
-      : trimmed;
+    // Contenu utilisateur : texte seul, image seule, ou texte + image
+    // (format OpenAI multimodal — validé côté serveur)
+    const parts: ContentPart[] = [];
+    if (trimmed) parts.push({ type: 'text', text: trimmed });
+    if (selectedImage) {
+      parts.push({
+        type: 'image_url',
+        image_url: {
+          url: `data:${selectedImage.mimeType};base64,${selectedImage.base64}`,
+        },
+      });
+    }
+    const userContent: string | ContentPart[] = parts.length > 0 ? parts : trimmed;
     setMessages((prev) => [
       ...prev,
       { id: userId, role: 'user', content: trimmed, image: selectedImage ?? undefined },

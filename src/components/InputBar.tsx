@@ -53,7 +53,8 @@ export default function InputBar({
   onRemoveImage,
 }: InputBarProps) {
   const t = useT();
-  const canSend = value.trim().length > 0 && !busy && !disabled;
+  const canSend =
+    (value.trim().length > 0 || !!selectedImage) && !busy && !disabled;
 
   return (
     // iOS : la barre flotte au-dessus du clavier. Android : la fenêtre est
