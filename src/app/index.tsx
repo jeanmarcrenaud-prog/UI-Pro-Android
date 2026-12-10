@@ -1,7 +1,8 @@
 // ─── UI Pro — écran Chat (route /) ────────────────────
-// Copilot local : chat avec le backend ui-pro + lecture vocale TTS
-// Lecture audio : expo-audio (SDK 57) — le WAV 22050 Hz du backend est écrit
-// en fichier temp (expo-file-system), lu via createAudioPlayer.
+// Copilot local : chat DIRECT avec le serveur Strata de la maison
+// (API compatible OpenAI, Bearer token).
+// Lecture vocale : expo-speech — synthèse TTS locale de l'appareil
+// (aucune requête serveur pour la voix).
 // UI inspirée de Gemini (Material 3) : fond blanc, surfaces #F0F4F9,
 // accent bleu Google, état vide avec suggestions, bulles user arrondies.
 
@@ -17,17 +18,14 @@ import {
 } from 'react-native';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
-import { File, Paths } from 'expo-file-system';
+import * as Speech from 'expo-speech';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-
   sendChat,
   checkHealth,
   fetchLlmInfo,
-  synthesizeSpeech,
   loadConfig,
   loadMessages,
   saveMessages,
@@ -64,10 +62,9 @@ export default function ChatScreen() {
   // on décale le header et la barre de saisie via les insets safe-area.
   const insets = useSafeAreaInsets();
 
-  // Refs audio (pas de state -> pas de re-render)
-  const audioPlayerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
-  const tempFileRef = useRef<File | null>(null);
-  const tssReqIdRef = useRef(0);
+  // Refs (pas de state -> pas de re-render)
+  const tssReqIdRef = useRef(0); // garde anti-callback obsolète du TTS
+  const modelRef = useRef(''); // modèle actif résolu (Strata)
   const scrollRef = useRef<FlatList<Msg>>(null);
   const msgSeqRef = useRef(0);
   const messagesRef = useRef<Msg[]>([]);
@@ -98,7 +95,11 @@ export default function ChatScreen() {
           checkHealth(c)
             .then((h) => { if (alive) setHealthOk(!!h); })
             .catch(() => { if (alive) setHealthOk(false); });
-          fetchLlmInfo(c).then((info) => { if (alive) setLlm(info); });
+          fetchLlmInfo(c).then((info) => {
+            if (!alive) return;
+            setLlm(info);
+            modelRef.current = info?.model ?? '';
+          });
         }
       });
       return () => {
@@ -121,12 +122,7 @@ export default function ChatScreen() {
     messagesRef.current = messages;
   }, [messages]);
 
-  // Mode audio : audible même avec le switch silencieux (iOS) / ringer silencieux (Android)
-  useEffect(() => {
-    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
-  }, []);
-
-  // Test de santé du serveur
+  // Test de santé du serveur Strata
   const testHealth = useCallback(async () => {
     try {
       const h = await checkHealth(config);
@@ -134,10 +130,10 @@ export default function ChatScreen() {
     } catch {
       setHealthOk(false);
     }
-    setLlm(await fetchLlmInfo(config));
+    const info = await fetchLlmInfo(config);
+    setLlm(info);
+    modelRef.current = info?.model ?? '';
   }, [config]);
-
-
 
   // Pull-to-refresh : re-teste la santé du serveur
   const onRefresh = useCallback(async () => {
@@ -146,66 +142,28 @@ export default function ChatScreen() {
     setRefreshing(false);
   }, [testHealth]);
 
-  // Lecture TTS d'un message assistant (WAV écrit en fichier temp)
-  const playTss = useCallback(async (msg: Msg) => {
+  // Lecture TTS d'un message assistant — synthèse LOCALE de l'appareil
+  // (expo-speech) : aucune requête serveur, voix selon ttsLanguage.
+  const playTss = useCallback((msg: Msg) => {
     const reqId = ++tssReqIdRef.current;
-
-    // Stop + cleanup du player / fichier précédent
-    if (audioPlayerRef.current) {
-      try { audioPlayerRef.current.remove(); } catch {}
-      audioPlayerRef.current = null;
-    }
-    if (tempFileRef.current) {
-      try { tempFileRef.current.delete(); } catch {}
-      tempFileRef.current = null;
-    }
-
-    // Remet à false les spinners des autres messages (évite un spinner orphelin)
+    Speech.stop();
     setMessages((prev) => prev.map((m) => ({ ...m, playing: m.id === msg.id })));
-
-    try {
-      const buf = await synthesizeSpeech(config, msg.content, config.voice);
-      if (reqId !== tssReqIdRef.current) return; // requête périmée (nouveau tap)
-      if (!buf || buf.byteLength < 8) throw new Error('WAV vide');
-
-      // Vérification du magic RIFF/WAV (une réponse JSON en 200 ne doit pas être écrite en .wav)
-      const wavBytes = new Uint8Array(buf);
-      if (wavBytes.byteLength < 12 || wavBytes[0] !== 0x52 || wavBytes[1] !== 0x49 || wavBytes[2] !== 0x46 || wavBytes[3] !== 0x46) {
-        throw new Error('Réponse TTS non-WAV');
-      }
-
-      // Écrire le WAV en fichier temp (write = synchrone en SDK 57)
-      const file = new File(Paths.cache, `mario_tss_${Date.now()}.wav`);
-      file.write(wavBytes);
-      tempFileRef.current = file;
-
-      // Créer le player et lancer la lecture (expo-audio : createAudioPlayer + playbackStatusUpdate)
-      const player = createAudioPlayer({ uri: file.uri });
-      audioPlayerRef.current = player;
-
-      const sub = player.addListener('playbackStatusUpdate', (status) => {
-        if (!status.didJustFinish) return;
-        sub.remove();
-        try { player.remove(); } catch {}
-        if (audioPlayerRef.current === player) audioPlayerRef.current = null;
-        // Cleanup du fichier temp après la fin
-        if (tempFileRef.current && tempFileRef.current.uri === file.uri) {
-          try { file.delete(); } catch {}
-          tempFileRef.current = null;
-        }
-        if (reqId === tssReqIdRef.current) {
-          setMessages((prev) => prev.map((m) => m.id === msg.id ? { ...m, playing: false } : m));
-        }
-      });
-
-      player.play();
-    } catch (e: any) {
+    const stopSpinner = () => {
       if (reqId === tssReqIdRef.current) {
-        setMessages((prev) => prev.map((m) => m.id === msg.id ? { ...m, playing: false } : m));
-        Alert.alert(t.ttsErrorTitle, fmt(t.ttsErrorBody, { msg: e?.message || t.genericError }));
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, playing: false } : m)));
       }
-      console.warn('TTS error', e?.message);
-    }
+    };
+    Speech.speak(msg.content, {
+      language: config.ttsLanguage || 'fr-FR',
+      rate: 1.0,
+      pitch: 1.0,
+      onDone: stopSpinner,
+      onStopped: stopSpinner,
+      onError: (err) => {
+        stopSpinner();
+        Alert.alert(t.ttsErrorTitle, fmt(t.ttsErrorBody, { msg: err?.message || t.genericError }));
+      },
+    });
   }, [config, t]);
 
   // Envoi d'un message de chat — streaming SSE (repli REST si flux vide)
@@ -230,10 +188,18 @@ export default function ChatScreen() {
     const patch = (content: string) =>
       setMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, content } : m)));
 
+    // Historique envoyé au serveur : messages persistés non vides + message courant
+    const history = messagesRef.current
+      .filter((m) => m.content.trim().length > 0)
+      .slice(-24)
+      .map((m) => ({ role: m.role, content: m.content }));
+    const payload = [...history, { role: 'user' as const, content: trimmed }];
+
     try {
       await streamChat(
         config,
-        trimmed,
+        modelRef.current,
+        payload,
         (chunk) => {
           acc += chunk;
           patch(acc);
@@ -252,9 +218,9 @@ export default function ChatScreen() {
         // Flux interrompu en cours de route : on garde le texte partiel
         patch(`${acc}\n\n❌ ${e?.message || t.genericError}`);
       } else {
-        // Aucun token reçu : repli sur /api/chat (non-streamé)
+        // Aucun token reçu : repli sur /v1/chat/completions (non-streamé)
         try {
-          const res: ChatResponse = await sendChat(config, trimmed);
+          const res: ChatResponse = await sendChat(config, modelRef.current, payload);
           const result = res.result || res.error || t.emptyResponse;
           patch(result);
         } catch (e2: any) {
@@ -280,17 +246,14 @@ export default function ChatScreen() {
     abortRef.current?.abort();
   }, []);
 
-  // Cleanup audio à la fermeture
+  // Cleanup à la fermeture : coupe la génération et la lecture vocale
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
-      if (audioPlayerRef.current) {
-        try { audioPlayerRef.current.remove(); } catch {}
-        audioPlayerRef.current = null;
-      }
-      if (tempFileRef.current) {
-        try { tempFileRef.current.delete(); } catch {}
-        tempFileRef.current = null;
+      try {
+        Speech.stop();
+      } catch {
+        /* déjà arrêté */
       }
     };
   }, []);

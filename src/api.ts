@@ -1,12 +1,13 @@
-// ─── API client ui-pro (backend local) ──────────────
-// Backend FastAPI : POST /api/chat     {message, model?, provider?} + header x-api-key → {result}
-//                   GET  /health      (sans auth)
-//                   POST /api/mario/tts {text, voice?} → WAV bytes (22050 Hz)
+// ─── API client Strata (connexion directe) ───────────
+// Le téléphone parle directement au serveur Strata de la maison,
+// API compatible OpenAI :
+//   GET  /v1/models           (Bearer) → modèles + statut
+//   POST /v1/chat/completions (Bearer) → chat (stream SSE ou non)
+// Clé API = Bearer token du serveur (même clé que le proxy local).
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import type { PersistedMsg } from './types';
-
+import type { MsgRole, PersistedMsg } from './types';
 
 const CONFIG_KEY = 'ui-pro-config';
 const API_KEY_STORE = 'ui-pro-api-key';
@@ -15,27 +16,43 @@ const MESSAGES_KEY = 'ui-pro-messages';
 const KEY_OPTS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 
 export interface ChatConfig {
-  baseUrl: string; // ex "http://192.168.0.50:8000"
-  apiKey: string;
-  voice?: string; // voix TTS sélectionnée (persistée avec la config)
-  model?: string; // modèle LLM choisi dans la config (persisté, '' = défaut backend)
+  baseUrl: string;        // ex "http://192.168.0.114:47832/v1"
+  apiKey: string;            // Bearer token Strata
+  ttsLanguage?: string;   // voix TTS de l'appareil (expo-speech), ex "fr-FR"
+  model?: string;         // id de modèle forcé ('' = modèle actif du serveur)
   theme?: 'light' | 'dark'; // thème de l'interface (persisté)
 }
 
-// Modèle exposé par GET /api/models (backend local : LM Studio / Ollama)
+/** Message envoyé au serveur (subset de Msg, sans l'id runtime). */
+export type ChatMessage = { role: MsgRole; content: string };
+
+// Modèle exposé par GET /v1/models (serveur Strata)
 export interface ModelInfo {
-  name: string; // ex "qwen3.8-27b" — nom tel que retourné par GET /api/models
-  backend: string; // "ollama" | "lmstudio" | ... — moteur qui le sert
-  size?: string; // ex "27B" — taille (paramètres)
-  is_loaded?: boolean; // true si déjà chargé en mémoire (choix recommandé pour la rapidité)
+  name: string;         // id du modèle, ex "qwen4-35b-a3b-gsq-rco-iq3_xxs"
+  backend: string;      // "strata"
+  size?: string;        // non exposé par Strata
+  is_loaded?: boolean;  // status.value === 'loaded' → déjà en mémoire
 }
 
 // (PersistedMsg : type partagé dans ./types — sans le champ runtime `playing`)
 
 const DEFAULT_CONFIG: ChatConfig = {
-  baseUrl: '', // forcé vide : l'utilisateur doit saisir l'IP du serveur (voir ConfigScreen)
+  baseUrl: '', // forcé vide : l'utilisateur doit saisir l'adresse Strata (voir ConfigScreen)
   apiKey: '',
 };
+
+/** Normalise l'URL de base : schéma, slash terminal, suffixe /v1 unique. */
+export function normalizeBaseUrl(raw: string): string {
+  let u = (raw || '').trim().replace(/\/+$/, '');
+  if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = `http://${u}`;
+  if (!/\/v1$/i.test(u)) u = `${u}/v1`;
+  return u;
+}
+
+function strataHeaders(config: ChatConfig): Record<string, string> {
+  return config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {};
+}
 
 // ─── Store config (persistée) ────────────────────────
 
@@ -51,10 +68,17 @@ export async function loadConfig(): Promise<ChatConfig> {
         await AsyncStorage.setItem(CONFIG_KEY, JSON.stringify(parsed));
       }
       const apiKey = (await SecureStore.getItemAsync(API_KEY_STORE, KEY_OPTS)) ?? '';
-      const voice = typeof parsed.voice === 'string' && parsed.voice ? parsed.voice : undefined;
-const model = typeof parsed.model === 'string' && parsed.model ? parsed.model : undefined;
+      const ttsLanguage =
+        typeof parsed.ttsLanguage === 'string' && parsed.ttsLanguage ? parsed.ttsLanguage : 'fr-FR';
+      const model = typeof parsed.model === 'string' && parsed.model ? parsed.model : undefined;
       const theme = typeof parsed.theme === 'string' && parsed.theme ? parsed.theme : 'light';
-      return { baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : '', apiKey, voice, model, theme };
+      return {
+        baseUrl: normalizeBaseUrl(typeof parsed.baseUrl === 'string' ? parsed.baseUrl : ''),
+        apiKey,
+        ttsLanguage,
+        model,
+        theme,
+      };
     }
   } catch {
     /* pas de storage -> default */
@@ -65,7 +89,15 @@ const model = typeof parsed.model === 'string' && parsed.model ? parsed.model : 
 export async function saveConfig(config: ChatConfig): Promise<void> {
   try {
     // La clé API ne passe jamais par AsyncStorage (texte clair) → SecureStore (Keystore/Keychain)
-    await AsyncStorage.setItem(CONFIG_KEY, JSON.stringify({ baseUrl: config.baseUrl, voice: config.voice, model: config.model, theme: config.theme }));
+    await AsyncStorage.setItem(
+      CONFIG_KEY,
+      JSON.stringify({
+        baseUrl: normalizeBaseUrl(config.baseUrl),
+        ttsLanguage: config.ttsLanguage,
+        model: config.model,
+        theme: config.theme,
+      }),
+    );
     if (config.apiKey) {
       await SecureStore.setItemAsync(API_KEY_STORE, config.apiKey, KEY_OPTS);
     } else {
@@ -119,6 +151,7 @@ export async function clearMessages(): Promise<void> {
 export interface HealthData {
   available?: boolean;
   status?: string;
+  models?: number;
   [key: string]: unknown;
 }
 
@@ -131,13 +164,13 @@ export interface ChatResponse {
 // ─── LLM actif : modèle + moteur ──────────────────────
 
 export interface LlmInfo {
-  model: string; // ex "liquid/lfm2.5-1.2b" — modèle par défaut du chat
-  provider: string; // ex "ollama" — moteur démarré (/api/mario/status), vide si inconnu
+  model: string;    // modèle actif résolu (choix config > loaded > premier)
+  provider: string; // "strata"
 }
 
 // ─── Fetch avec timeout (Android n'a pas de timeout par défaut sur fetch) ──
 
-const TIMEOUT_MS = { chat: 30_000, health: 10_000, tts: 60_000 };
+const TIMEOUT_MS = { chat: 120_000, health: 10_000 };
 
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
   const controller = new AbortController();
@@ -154,180 +187,123 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: numbe
   }
 }
 
-// ─── Chat : POST /api/chat ────────────────────────────
+// ─── Chat : POST /v1/chat/completions (non-streamé) ──
 
 export async function sendChat(
   config: ChatConfig,
-  message: string,
+  model: string,
+  messages: ChatMessage[],
 ): Promise<ChatResponse> {
-  const url = `${config.baseUrl}/api/chat`;
+  const base = normalizeBaseUrl(config.baseUrl);
+  if (!base) throw new Error('URL du serveur manquante');
   const res = await fetchWithTimeout(
-    url,
+    `${base}/chat/completions`,
     {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(config.apiKey ? { 'x-api-key': config.apiKey } : {}),
+        ...strataHeaders(config),
       },
-      body: JSON.stringify({ message, ...(config.model ? { model: config.model } : {}) }),
+      body: JSON.stringify({ messages, stream: false, ...(model ? { model } : {}) }),
     },
     TIMEOUT_MS.chat,
   );
 
   if (res.status === 401 || res.status === 403) {
-    throw new Error('Clé API invalide (401/403) — vérifie x-api-key');
+    throw new Error('Clé API invalide (401/403) — vérifie la clé Strata');
   }
   if (!res.ok) {
     let detail = `Erreur ${res.status}`;
     try {
-      const d = await res.json();
-      if (d.detail || d.error) detail = String(d.detail || d.error);
-    } catch {}
+      const d: any = await res.json();
+      detail = String(d?.error?.message || d?.error || detail);
+    } catch {
+      /* corps non-JSON */
+    }
     throw new Error(detail);
   }
 
-  const data: ChatResponse = await res.json().catch(() => ({ result: '' }));
+  const data: any = await res.json().catch(() => null);
+  const content = data?.choices?.[0]?.message?.content;
+  const result = typeof content === 'string' ? content : '';
   return {
-    result: typeof data.result === 'string' ? data.result : '',
-    status: data.status || (data.result ? 'success' : 'unknown'),
-    error: data.error,
+    result,
+    status: result ? 'success' : 'unknown',
+    error: typeof data?.error?.message === 'string' ? data.error.message : undefined,
   };
 }
 
-// ─── Santé : GET /health ──────────────────────────────
+// ─── Santé : GET /v1/models — 200 = API joignable + clé acceptée ──
 
 export async function checkHealth(
   config: ChatConfig,
 ): Promise<HealthData | null> {
-  const url = `${config.baseUrl}/health`;
-  const res = await fetchWithTimeout(url, { method: 'GET' }, TIMEOUT_MS.health);
-  if (!res.ok) return null;
-  return res.json().catch(() => null);
-}
-
-// ─── TSS : POST /api/mario/tss → WAV bytes ────────────
-
-export async function synthesizeSpeech(
-  config: ChatConfig,
-  text: string,
-  voice?: string,
-): Promise<ArrayBuffer> {
-  const url = `${config.baseUrl}/api/mario/tts`;
-  const res = await fetchWithTimeout(
-    url,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(config.apiKey ? { 'x-api-key': config.apiKey } : {}),
-      },
-      body: JSON.stringify(voice ? { text, voice } : { text }),
-    },
-    TIMEOUT_MS.tts,
-  );
-
-  if (res.status === 401 || res.status === 403) {
-    throw new Error('Clé API invalide pour TSS');
-  }
-  if (!res.ok) {
-    let detail = `TSS ${res.status}`;
-    try {
-      const d = await res.json();
-      if (d.detail) detail = String(d.detail);
-    } catch {}
-    throw new Error(detail);
-  }
-
-  // Le backend retourne un WAV en bytes (22050 Hz)
-  const buf: ArrayBuffer = await res.arrayBuffer();
-  return buf;
-}
-
-// ─── Voix TSS : GET /api/mario/voices ────────────────
-
-export async function fetchVoices(
-  config: ChatConfig,
-): Promise<string[]> {
+  const base = normalizeBaseUrl(config.baseUrl);
+  if (!base) return null;
   try {
-    const url = `${config.baseUrl}/api/mario/voices`;
-    const res = await fetchWithTimeout(url, {
-      headers: config.apiKey ? { 'x-api-key': config.apiKey } : {},
-    }, TIMEOUT_MS.health);
-    if (!res.ok) return [];
-    const d: any = await res.json().catch(() => ({}));
-    if (Array.isArray(d.voices)) return d.voices;
-  } catch {}
-  return [];
-}
-
-// ─── LLM actif : GET /api/settings (modèle) + /api/mario/status (moteur) ──
-
-/**
- * Renvoie le LLM actif : le modèle par défaut du backend (`settings.model_fast`,
- * appliqué par POST /api/stream quand aucun modèle n'est fourni) et le moteur
- * réellement démarré (`llm_service` de /api/mario/status : ollama / lmstudio /
- * lemonade…), indépendamment du modèle.
- * Ne lève jamais : renvoie `null` si les deux sont indisponibles.
- */
-export async function fetchLlmInfo(config: ChatConfig): Promise<LlmInfo | null> {
-  const headers: Record<string, string> = config.apiKey ? { 'x-api-key': config.apiKey } : {};
-  try {
-    const [sRes, mRes] = await Promise.all([
-      fetchWithTimeout(`${config.baseUrl}/api/settings`, { method: 'GET', headers }, TIMEOUT_MS.health),
-      fetchWithTimeout(`${config.baseUrl}/api/mario/status`, { method: 'GET', headers }, TIMEOUT_MS.health),
-    ]);
-
-    // Modèle par défaut utilisé par le chat (POST /api/stream sans modèle explicite)
-    let model = '';
-    if (sRes.ok) {
-      const s: any = await sRes.json().catch(() => null);
-      model = typeof s?.model_fast === 'string' ? s.model_fast.trim() : '';
-    }
-
-    // Moteur réellement démarré, indépendant du modèle ("none" = aucun moteur LLM)
-    let provider = '';
-    if (mRes.ok) {
-      const m: any = await mRes.json().catch(() => null);
-      const svc = typeof m?.llm_service === 'string' ? m.llm_service.trim() : '';
-      if (svc && svc !== 'none') provider = svc;
-    }
-
-    if (!model && !provider) return null;
-    return { model, provider };
+    const res = await fetchWithTimeout(
+      `${base}/models`,
+      { method: 'GET', headers: strataHeaders(config) },
+      TIMEOUT_MS.health,
+    );
+    if (!res.ok) return null;
+    const d: any = await res.json().catch(() => null);
+    return {
+      available: true,
+      status: 'ok',
+      models: Array.isArray(d?.data) ? d.data.length : 0,
+    };
   } catch {
     return null;
   }
 }
-// ─── Modèles LLM disponibles : GET /api/models ──────────────────
+
+// ─── Modèles exposés : GET /v1/models ────────────────
 
 /**
- * Liste des modèles LLM exposés par le backend local (LM Studio / Ollama).
- * Chaque modèle porte son nom, son moteur et sa taille ; is_loaded indique
- * s'il est déjà chargé en mémoire (choix recommandé pour la rapidité).
+ * Liste des modèles du serveur Strata (GET /v1/models, OpenAI).
+ * is_loaded indique `status.value === 'loaded'` — déjà en mémoire,
+ * donc sans délai de chargement (choix recommandé pour la rapidité).
  * Ne lève jamais — renvoie une liste vide défensive si injoignable.
  */
 export async function fetchModels(config: ChatConfig): Promise<ModelInfo[]> {
-  const headers: Record<string, string> = config.apiKey ? { 'x-api-key': config.apiKey } : {};
+  const base = normalizeBaseUrl(config.baseUrl);
+  if (!base) return [];
   try {
     const res = await fetchWithTimeout(
-      `${config.baseUrl}/api/models`,
-      { method: 'GET', headers },
+      `${base}/models`,
+      { method: 'GET', headers: strataHeaders(config) },
       TIMEOUT_MS.health,
     );
     if (!res.ok) return [];
     const d: any = await res.json().catch(() => null);
-    const arr: any[] = Array.isArray(d?.models) ? d.models : [];
-    return arr.map((m) => {
-      const name = typeof m?.name === 'string' ? m.name.trim() : '';
-      if (!name) return { name, backend: '' };
-      return {
-        name,
-        backend: typeof m?.backend === 'string' ? m.backend : '',
-        size: typeof m?.size === 'string' ? m.size : undefined,
-        is_loaded: typeof m?.is_loaded === 'boolean' ? m.is_loaded : false,
-      };
-    });
+    const arr: any[] = Array.isArray(d?.data) ? d.data : [];
+    return arr
+      .map((m) => {
+        const name = typeof m?.id === 'string' ? m.id.trim() : '';
+        return { name, backend: 'strata', is_loaded: m?.status?.value === 'loaded' };
+      })
+      .filter((m) => m.name);
   } catch {
     return [];
   }
+}
+
+/** Résout le modèle à demander : choix config > modèle chargé > premier exposé. */
+export function resolveActiveModel(config: ChatConfig, models: ModelInfo[]): string {
+  const chosen = (config.model || '').trim();
+  if (chosen) return chosen;
+  const loaded = models.find((m) => m.is_loaded);
+  return loaded?.name || models[0]?.name || '';
+}
+
+/**
+ * LLM actif affiché (header) : modèle résolu + moteur ("strata").
+ * Ne lève jamais : renvoie `null` si aucun modèle n'est exposé.
+ */
+export async function fetchLlmInfo(config: ChatConfig): Promise<LlmInfo | null> {
+  const models = await fetchModels(config);
+  const model = resolveActiveModel(config, models);
+  if (!model) return null;
+  return { model, provider: 'strata' };
 }

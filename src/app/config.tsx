@@ -1,5 +1,6 @@
 // ─── UI Pro — écran Config (route /config, modal) ─────
-// URL du serveur + clé API, voix TTS et langue.
+// Connexion directe au serveur Strata (API OpenAI) : URL LAN,
+// clé Bearer, modèle, voix TTS de l'appareil, thème.
 // Sauvegarde puis retour au chat (la config est relue au focus du chat).
 
 import { useEffect, useState } from 'react';
@@ -16,21 +17,28 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { fetchVoices, loadConfig, saveConfig, fetchModels, type ChatConfig, type ModelInfo } from '@/api';
+import {
+  fetchModels,
+  loadConfig,
+  saveConfig,
+  normalizeBaseUrl,
+  type ChatConfig,
+  type ModelInfo,
+} from '@/api';
 import { useT, setLang, getLang, type Lang } from '@/i18n';
 import { colors, spacing, radius } from '@/theme';
+
+const TTS_LANGUAGES = ['fr-FR', 'en-US', 'en-GB'] as const;
 
 export default function ConfigScreen() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
-  const [voice, setVoice] = useState<string | undefined>(undefined);
+  const [ttsLanguage, setTtsLanguage] = useState<string>('fr-FR');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [model, setModel] = useState<string>('');
-  const [active_preset, setActivePreset] = useState<string>('fast');
   const [models, setModels] = useState<ModelInfo[]>([]);
-  const [voices, setVoices] = useState<string[]>([]);
   const [savedConfig, setSavedConfig] = useState<ChatConfig | null>(null);
   const t = useT();
   const insets = useSafeAreaInsets();
@@ -40,7 +48,7 @@ export default function ConfigScreen() {
     loadConfig().then((cfg) => {
       setBaseUrl(cfg.baseUrl);
       setApiKey(cfg.apiKey);
-      setVoice(cfg.voice);
+      setTtsLanguage(cfg.ttsLanguage || 'fr-FR');
       setTheme(cfg.theme || 'light');
       setModel(cfg.model || '');
       setSavedConfig(cfg);
@@ -48,19 +56,7 @@ export default function ConfigScreen() {
     });
   }, []);
 
-  // Liste des voix TTS disponibles (silencieux si le serveur est injoignable)
-  useEffect(() => {
-    if (!savedConfig) return;
-    let alive = true;
-    fetchVoices(savedConfig).then((v) => {
-      if (alive) setVoices(v);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [savedConfig]);
-
-  // Liste des modèles LLM disponibles (silencieux si le serveur est injoignable)
+  // Liste des modèles exposés par Strata (silencieux si le serveur est injoignable)
   useEffect(() => {
     if (!savedConfig) return;
     let alive = true;
@@ -73,15 +69,15 @@ export default function ConfigScreen() {
   }, [savedConfig]);
 
   const handleSave = () => {
-    // Normalisation de l'URL (M3) : éviter double slash / URL relative
+    // Normalisation de l'URL (M3) : schéma + suffixe /v1 unique
     const u = baseUrl.trim().replace(/\/+$/, '');
-    const url = /^https?:\/\//.test(u) ? u : `http://${u}`;
-    if (!/^https?:\/\/[^\s]+:\d+$/.test(url)) {
+    const url = /^https?:\/\//i.test(u) ? u : `http://${u}`;
+    if (!/^https?:\/\/[^\s]+:\d+(\/v1)?$/i.test(url)) {
       // React Native n'a pas de `alert()` global : on utilise Alert.alert
       Alert.alert(t.configTitle, t.urlInvalid);
       return;
     }
-    saveConfig({ baseUrl: url, apiKey, voice, model, theme });
+    saveConfig({ baseUrl: normalizeBaseUrl(url), apiKey, ttsLanguage, model, theme });
     if (router.canGoBack()) {
       router.back();
     } else {
@@ -143,35 +139,9 @@ export default function ConfigScreen() {
           accessibilityLabel={t.apiKeyPlaceholder}
         />
 
-        {voices.length > 0 && (
-          <>
-            <Text style={styles.sectionTitle}>{t.voicesTitle}</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipRow}
-            >
-              {voices.map((v) => (
-                <TouchableOpacity
-                  key={v}
-                  onPress={() => setVoice(v === voice ? undefined : v)}
-                  style={[styles.chip, voice === v && styles.chipActive]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: voice === v }}
-                  accessibilityLabel={v}
-                >
-                  <Text style={voice === v ? styles.chipTextActive : styles.chipText}>
-                    {v}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </>
-        )}
-
         {models.length > 0 && (
           <>
-            <Text style={styles.sectionTitle}>Modèle LLM</Text>
+            <Text style={styles.sectionTitle}>{t.modelTitle}</Text>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -184,127 +154,60 @@ export default function ConfigScreen() {
                   style={[styles.chip, m.name === model && styles.chipActive]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: m.name === model }}
-                  accessibilityLabel={m.is_loaded ? `${m.name} (chargé)` : m.name}
+                  accessibilityLabel={
+                    m.is_loaded ? `${m.name} ${t.modelLoadedSuffix}` : m.name
+                  }
                 >
                   <Text
                     style={m.name === model ? styles.chipTextActive : styles.chipText}
                     numberOfLines={2}
                   >
                     {m.name}
-                    {m.size ? ` ( ${m.size} )` : ''}
+                    {m.is_loaded ? ` ${t.modelLoadedSuffix}` : ''}
                   </Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            <Text style={styles.hint}>Modèle par défaut (vide) : le backend utilise son réglage.</Text>
+            <Text style={styles.hint}>{t.modelHint}</Text>
           </>
         )}
 
-        <Text style={styles.sectionTitle}>Thème</Text>
+        <Text style={styles.sectionTitle}>{t.ttsLangTitle}</Text>
         <View style={styles.chipRow}>
-          {['light', 'dark'].map((t) => (
+          {TTS_LANGUAGES.map((l) => (
             <TouchableOpacity
-              key={t}
-              onPress={() => setTheme(t as 'light' | 'dark')}
-              style={[styles.chip, theme === t && styles.chipActive]}
+              key={l}
+              onPress={() => setTtsLanguage(l)}
+              style={[styles.chip, ttsLanguage === l && styles.chipActive]}
               accessibilityRole="button"
-              accessibilityState={{ selected: theme === t }}
-              accessibilityLabel={t.charAt(0).toUpperCase() + t.slice(1)}
+              accessibilityState={{ selected: ttsLanguage === l }}
+              accessibilityLabel={l}
             >
-              <Text
-                style={theme === t ? styles.chipTextActive : styles.chipText}
-              >
-                {t.charAt(0).toUpperCase() + t.slice(1)}
+              <Text style={ttsLanguage === l ? styles.chipTextActive : styles.chipText}>
+                {l}
               </Text>
             </TouchableOpacity>
           ))}
         </View>
+        <Text style={styles.hint}>{t.ttsHint}</Text>
 
-        {active_preset.length > 0 && (
-          <>
-            <Text style={styles.sectionTitle}>Model Preset</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipRow}
+        <Text style={styles.sectionTitle}>Thème</Text>
+        <View style={styles.chipRow}>
+          {(['light', 'dark'] as const).map((th) => (
+            <TouchableOpacity
+              key={th}
+              onPress={() => setTheme(th)}
+              style={[styles.chip, theme === th && styles.chipActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: theme === th }}
+              accessibilityLabel={th.charAt(0).toUpperCase() + th.slice(1)}
             >
-              {['light', 'balanced', 'heavy'].map((p) => (
-                <TouchableOpacity
-                  key={p}
-                  onPress={() => setActivePreset(active_preset === p ? '' : p)}
-                  style={[styles.chip, active_preset === p && styles.chipActive]}
-                  accessibilityRole='button'
-                  accessibilityState={{ selected: active_preset === p }}
-                  accessibilityLabel={p}
-                >
-                  <Text
-                    style={active_preset === p ? styles.chipTextActive : styles.chipText}
-                  >
-                    {p}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-            <Text style={styles.hint}>Default: backend setting</Text>
-          </>
-        )}
-
-        {voices.length > 0 && (
-          <>
-            <Text style={styles.sectionTitle}>{t.voicesTitle}</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipRow}
-            >
-              {voices.map((v) => (
-                <TouchableOpacity
-                  key={v}
-                  onPress={() => setVoice(v === voice ? undefined : v)}
-                  style={[styles.chip, voice === v && styles.chipActive]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: voice === v }}
-                  accessibilityLabel={v}
-                >
-                  <Text style={voice === v ? styles.chipTextActive : styles.chipText}>
-                    {v}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </>
-        )}
-
-        {models.length > 0 && (
-          <>
-            <Text style={styles.sectionTitle}>Modèle LLM</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipRow}
-            >
-              {models.map((m) => (
-                <TouchableOpacity
-                  key={m.name}
-                  onPress={() => setModel(m.name === model ? '' : m.name)}
-                  style={[styles.chip, m.name === model && styles.chipActive]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: m.name === model }}
-                  accessibilityLabel={m.is_loaded ? `${m.name} (chargé)` : m.name}
-                >
-                  <Text
-                    style={m.name === model ? styles.chipTextActive : styles.chipText}
-                    numberOfLines={2}
-                  >
-                    {m.name}
-                    {m.size ? ` ( ${m.size} )` : ''}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-            <Text style={styles.hint}>Modèle par défaut (vide) : le backend utilise son réglage.</Text>
-          </>
-        )}
+              <Text style={theme === th ? styles.chipTextActive : styles.chipText}>
+                {th.charAt(0).toUpperCase() + th.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
 
         <Text style={styles.sectionTitle}>{t.languageTitle}</Text>
         <View style={styles.chipRow}>
@@ -317,9 +220,7 @@ export default function ConfigScreen() {
               accessibilityState={{ selected: getLang() === l }}
               accessibilityLabel={l.toUpperCase()}
             >
-              <Text
-                style={getLang() === l ? styles.chipTextActive : styles.chipText}
-              >
+              <Text style={getLang() === l ? styles.chipTextActive : styles.chipText}>
                 {l.toUpperCase()}
               </Text>
             </TouchableOpacity>
