@@ -5,6 +5,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { useT } from '@/i18n';
 import { colors, spacing, radius } from '@/theme';
@@ -32,6 +33,13 @@ export default function MessageBubble({
   if (isUser) {
     return (
       <View style={styles.bubbleUser}>
+        {msg.image ? (
+          <Image
+            source={{ uri: msg.image.uri }}
+            style={styles.userImage}
+            resizeMode="cover"
+          />
+        ) : null}
         <Text style={styles.userText}>{msg.content}</Text>
       </View>
     );
@@ -68,11 +76,19 @@ export default function MessageBubble({
 const styles = StyleSheet.create({
   bubbleUser: {
     alignSelf: 'flex-end',
-    maxWidth: '84%',
+    maxWidth: '88%',
     backgroundColor: colors.userBubble,
     borderRadius: radius.lg,
     paddingHorizontal: spacing.lg,
     paddingVertical: 10,
+  },
+  userImage: {
+    width: 120,
+    height: 120,
+    borderRadius: radius.md,
+    marginBottom: spacing.sm,
+    alignSelf: 'flex-start',
+    backgroundColor: colors.disabledFill,
   },
   userText: { color: colors.textPrimary, fontSize: 15, lineHeight: 21 },
   assistantBlock: { alignSelf: 'stretch', paddingVertical: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },

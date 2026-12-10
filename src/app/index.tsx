@@ -19,8 +19,11 @@ import {
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as Speech from 'expo-speech';
+import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system';
 
 import {
   sendChat,
@@ -37,7 +40,7 @@ import {
 import { streamChat } from '@/sse';
 import { useT, fmt } from '@/i18n';
 import { colors, spacing } from '@/theme';
-import type { Msg } from '@/types';
+import type { Msg, ContentPart, ImageAttachment } from '@/types';
 
 import Header from '@/components/Header';
 import MessageBubble from '@/components/MessageBubble';
@@ -57,6 +60,9 @@ export default function ChatScreen() {
   const [healthOk, setHealthOk] = useState<boolean | null>(null);
   const [llm, setLlm] = useState<LlmInfo | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [voiceListening, setVoiceListening] = useState(false);
+  const [networkError, setNetworkError] = useState<string | null>(null);
+  const [selectedImage, setSelectedImage] = useState<ImageAttachment | null>(null);
   const t = useT();
   // En Android edge-to-edge (SDK 35+), le contenu passe sous la barre d'état :
   // on décale le header et la barre de saisie via les insets safe-area.
@@ -127,13 +133,127 @@ export default function ChatScreen() {
     try {
       const h = await checkHealth(config);
       setHealthOk(h ? true : false);
-    } catch {
+      if (h) setNetworkError(null);
+    } catch (e: any) {
       setHealthOk(false);
+      setNetworkError(e?.message || t.genericError);
     }
     const info = await fetchLlmInfo(config);
     setLlm(info);
     modelRef.current = info?.model ?? '';
-  }, [config]);
+  }, [config, t]);
+
+  // Retente la connexion (bouton 🔄 du header quand hors ligne)
+  const handleRetry = useCallback(() => {
+    setNetworkError(null);
+    void testHealth();
+  }, [testHealth]);
+
+  // Mode vocal : démarre/arrête la dictée vers le champ de saisie
+  const startVoiceInput = useCallback(async () => {
+    // Déjà en écoute → on arrête
+    if (voiceListening) {
+      setVoiceListening(false);
+      try {
+        ExpoSpeechRecognitionModule.stop();
+      } catch {
+        /* déjà arrêté */
+      }
+      return;
+    }
+    try {
+      const available = ExpoSpeechRecognitionModule.isRecognitionAvailable();
+      if (!available) {
+        Alert.alert(t.voiceUnavailableTitle, t.voiceUnavailableBody);
+        return;
+      }
+      const { status } = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert(t.voicePermissionTitle, t.voicePermissionBody);
+        return;
+      }
+      setVoiceListening(true);
+      // Écoute les résultats de reconnaissance (événement natif)
+      const mod = ExpoSpeechRecognitionModule as any;
+      const resultSub = mod.addListener('result', (e: any) => {
+        const transcript = e.results?.[0]?.transcript || '';
+        if (!transcript) return;
+        setInput((prev) => (prev ? prev + ' ' + transcript : transcript));
+      });
+      mod.start({
+        lang: config.ttsLanguage || 'fr-FR',
+        continuous: true,
+        interimResults: false,
+      });
+      // On ne garde pas la subscription : stop() met fin à l'écoute
+      void resultSub;
+    } catch (e: any) {
+      setVoiceListening(false);
+      Alert.alert(t.voiceErrorTitle, String(e?.message || t.genericError));
+    }
+  }, [voiceListening, config, t]);
+
+  // Nettoyage à la fermeture : coupe la reconnaissance vocale
+  useEffect(() => {
+    return () => {
+      if (voiceListening) {
+        setVoiceListening(false);
+        try {
+          ExpoSpeechRecognitionModule.stop();
+        } catch {
+          /* déjà arrêté */
+        }
+      }
+    };
+  }, [voiceListening]);
+
+  // Ouvre le sélecteur galerie, lit l'image en base64 et la stocke pour l'envoi
+  const pickImage = useCallback(async () => {
+    try {
+      const permission = await ImagePicker.getMediaLibraryPermissionsAsync();
+      if (permission.status !== 'granted') {
+        const asked = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (asked.status !== 'granted') {
+          Alert.alert(t.genericError, 'Accès à la galerie refusé.');
+          return;
+        }
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.7,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const uri = asset.uri;
+      const mimeType = asset.mimeType || 'image/jpeg';
+      // Lecture base64 pour l'envoi au serveur (data: URL dans le payload multimodal)
+      let base64 = '';
+      try {
+        base64 = await FileSystem.readAsStringAsync(uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+      } catch {
+        /* lecture base64 échouée : l'image sera affichée mais non envoyée */
+      }
+      setSelectedImage({
+        uri,
+        base64,
+        mimeType,
+        name: asset.fileName || undefined,
+        width: asset.width,
+        height: asset.height,
+      });
+    } catch (e: any) {
+      Alert.alert(t.voiceErrorTitle, String(e?.message || t.genericError));
+    }
+  }, [t]);
+
+  const removeSelectedImage = useCallback(() => {
+    setSelectedImage(null);
+  }, []);
+
 
   // Pull-to-refresh : re-teste la santé du serveur
   const onRefresh = useCallback(async () => {
@@ -171,12 +291,25 @@ export default function ChatScreen() {
     const trimmed = raw.trim();
     if (!trimmed || loading) return;
     setInput('');
+    setNetworkError(null); // envoi lancé = serveur joignable
 
     const userId = `${Date.now().toString(36)}-${++msgSeqRef.current}`;
     const botId = `${Date.now().toString(36)}-${++msgSeqRef.current}`;
+    // Contenu utilisateur : texte seul, ou texte + image (format OpenAI multimodal)
+    const userContent: string | ContentPart[] = selectedImage
+      ? [
+          { type: 'text', text: trimmed },
+          {
+            type: 'image_url',
+            image_url: {
+              url: `data:${selectedImage.mimeType};base64,${selectedImage.base64}`,
+            },
+          },
+        ]
+      : trimmed;
     setMessages((prev) => [
       ...prev,
-      { id: userId, role: 'user', content: trimmed },
+      { id: userId, role: 'user', content: trimmed, image: selectedImage ?? undefined },
       { id: botId, role: 'assistant', content: '' },
     ]);
     setLoading(true);
@@ -193,7 +326,7 @@ export default function ChatScreen() {
       .filter((m) => m.content.trim().length > 0)
       .slice(-24)
       .map((m) => ({ role: m.role, content: m.content }));
-    const payload = [...history, { role: 'user' as const, content: trimmed }];
+    const payload = [...history, { role: 'user' as const, content: userContent }];
 
     try {
       await streamChat(
@@ -232,9 +365,10 @@ export default function ChatScreen() {
       // Persiste l'historique une seule fois à la fin de la génération
       // (au lieu d'à chaque token du streaming SSE).
       saveMessages(messagesRef.current);
+      setSelectedImage(null); // l'image a été envoyée : on retire la prévisualisation
       setLoading(false);
     }
-  }, [loading, config, t]);
+  }, [loading, config, t, selectedImage]);
 
   // Envoi depuis le bouton / la touche retour (lit l'état input)
   const send = useCallback(() => {
@@ -283,7 +417,15 @@ export default function ChatScreen() {
           setMessages([]);
         }}
         onOpenConfig={() => router.push('/config')}
+        onRetry={healthOk === false ? handleRetry : undefined}
       />
+
+      {/* Bannière d'erreur réseau / serveur injoignable */}
+      {networkError && (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorBannerText}>{networkError}</Text>
+        </View>
+      )}
 
       {/* Messages */}
       <FlatList
@@ -346,6 +488,11 @@ export default function ChatScreen() {
         busy={loading}
         disabled={!config.baseUrl}
         bottomInset={insets.bottom}
+        listening={voiceListening}
+        onVoicePress={startVoiceInput}
+        selectedImage={selectedImage}
+        onImagePress={pickImage}
+        onRemoveImage={removeSelectedImage}
       />
     </View>
   );
@@ -372,5 +519,18 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     paddingHorizontal: spacing.xxl,
     lineHeight: 22,
+  },
+  errorBanner: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    backgroundColor: '#FDECEA',
+    borderLeftWidth: 4,
+    borderLeftColor: colors.danger,
+    alignSelf: 'stretch',
+  },
+  errorBannerText: {
+    color: colors.danger,
+    fontSize: 13,
+    fontWeight: '500',
   },
 });

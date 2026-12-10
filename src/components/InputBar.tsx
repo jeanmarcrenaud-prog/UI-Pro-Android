@@ -7,10 +7,12 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
+  Image,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useT } from '@/i18n';
 import { colors, spacing, radius, sendGradient } from '@/theme';
+import type { ImageAttachment } from '@/types';
 
 export interface InputBarProps {
   value: string;
@@ -24,6 +26,16 @@ export interface InputBarProps {
   disabled?: boolean;
   /** Hauteur de la zone de gesture (barre de navigation Android). */
   bottomInset?: number;
+  /** Mode écoute vocale activé (bouton micro en surbrillance). */
+  listening?: boolean;
+  /** Appui sur le bouton micro (démarre/arrête la dictée). */
+  onVoicePress?: () => void;
+  /** Image sélectionnée en attente d'envoi (prévisualisation). */
+  selectedImage?: ImageAttachment | null;
+  /** Appui sur le bouton image (ouvre le sélecteur galerie). */
+  onImagePress?: () => void;
+  /** Appui sur la croix pour retirer l'image sélectionnée. */
+  onRemoveImage?: () => void;
 }
 
 export default function InputBar({
@@ -34,6 +46,11 @@ export default function InputBar({
   busy = false,
   disabled = false,
   bottomInset = 0,
+  listening = false,
+  onVoicePress,
+  selectedImage = null,
+  onImagePress,
+  onRemoveImage,
 }: InputBarProps) {
   const t = useT();
   const canSend = value.trim().length > 0 && !busy && !disabled;
@@ -47,6 +64,50 @@ export default function InputBar({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={styles.inputPill}>
+        {onVoicePress ? (
+          <TouchableOpacity
+            onPress={onVoicePress}
+            style={[styles.voiceBtn, listening && styles.voiceBtnActive]}
+            activeOpacity={0.8}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel={listening ? t.stopListening : t.startListening}
+            accessibilityState={{ checked: listening }}
+          >
+            <Text style={styles.voiceIcon}>{listening ? '⏹' : '🎙️'}</Text>
+          </TouchableOpacity>
+        ) : null}
+
+        {/* Bouton image + prévisualisation de l'image sélectionnée */}
+        {onImagePress ? (
+          <View style={styles.imageWrapper}>
+            <TouchableOpacity
+              onPress={onImagePress}
+              style={styles.imageBtn}
+              activeOpacity={0.8}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel={t.pickImage}
+            >
+              <Text style={styles.imageIcon}>🖼️</Text>
+            </TouchableOpacity>
+            {selectedImage ? (
+              <View style={styles.imagePreview}>
+                <Image
+                  source={{ uri: selectedImage.uri }}
+                  style={styles.imagePreviewThumb}
+                />
+                <TouchableOpacity
+                  onPress={onRemoveImage}
+                  style={styles.imageRemove}
+                  accessibilityLabel={t.removeImage}
+                >
+                  <Text style={styles.imageRemoveText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         <TextInput
           style={styles.inputField}
           value={value}
@@ -66,7 +127,7 @@ export default function InputBar({
             onPress={onStop}
             style={styles.stopBtn}
             activeOpacity={0.8}
-hitSlop={4}
+            hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel={t.stopGeneration}
           >
@@ -77,7 +138,7 @@ hitSlop={4}
             onPress={onSend}
             disabled={!canSend}
             activeOpacity={0.8}
-hitSlop={4}
+            hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel={t.sendMessage}
             accessibilityState={{ disabled: !canSend }}
@@ -154,5 +215,68 @@ const styles = StyleSheet.create({
     height: 16,
     borderRadius: 3,
     backgroundColor: colors.danger,
+  },
+  voiceBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  voiceBtnActive: {
+    backgroundColor: colors.danger,
+    borderColor: colors.danger,
+  },
+  voiceIcon: { fontSize: 18 },
+  // Image sélectionnée
+  imageWrapper: {
+    marginRight: spacing.sm,
+  },
+  imageBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  imageIcon: { fontSize: 18 },
+  imagePreview: {
+    position: 'relative',
+    width: 64,
+    height: 64,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceAlt,
+    marginRight: spacing.sm,
+  },
+  imagePreviewThumb: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  imageRemove: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.bg,
+  },
+  imageRemoveText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

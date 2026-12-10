@@ -10,6 +10,8 @@ export interface HeaderProps {
   hasMessages: boolean;
   onClear: () => void;
   onOpenConfig: () => void;
+  /** Retente la connexion au serveur (quand hors ligne). */
+  onRetry?: () => void;
 }
 
 export default function Header({
@@ -18,6 +20,7 @@ export default function Header({
   hasMessages,
   onClear,
   onOpenConfig,
+  onRetry,
 }: HeaderProps) {
   const t = useT();
 
@@ -78,6 +81,18 @@ export default function Header({
         >
           <Text style={styles.iconBtnText}>⚙️</Text>
         </TouchableOpacity>
+
+        {healthOk === false && onRetry ? (
+          <TouchableOpacity
+            onPress={onRetry}
+            style={[styles.iconBtn, styles.retryBtn]}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel="Réessayer la connexion"
+          >
+            <Text style={styles.iconBtnText}>🔄</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
     </View>
   );
@@ -123,5 +138,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  retryBtn: { backgroundColor: colors.warning },
   iconBtnText: { fontSize: 18 },
 });

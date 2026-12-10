@@ -7,7 +7,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import type { MsgRole, PersistedMsg } from './types';
+import type { MsgRole, PersistedMsg, ContentPart } from './types';
 
 const CONFIG_KEY = 'ui-pro-config';
 const API_KEY_STORE = 'ui-pro-api-key';
@@ -23,8 +23,8 @@ export interface ChatConfig {
   theme?: 'light' | 'dark'; // thème de l'interface (persisté)
 }
 
-/** Message envoyé au serveur (subset de Msg, sans l'id runtime). */
-export type ChatMessage = { role: MsgRole; content: string };
+/** Message envoyé au serveur (subset de Msg, sans l'id runtime). Le contenu peut être du texte simple ou un tableau multimodal OpenAI (texte + image_url). */
+export type ChatMessage = { role: MsgRole; content: string | ContentPart[] };
 
 // Modèle exposé par GET /v1/models (serveur Strata)
 export interface ModelInfo {

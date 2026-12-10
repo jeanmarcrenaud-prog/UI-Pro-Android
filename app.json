@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.jm.ui_pro",
-      "versionCode": 2,
+      "versionCode": 3,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -39,7 +39,10 @@
             "usesCleartextTraffic": true,
             "permissions": [
               "INTERNET",
-              "ACCESS_NETWORK_STATE"
+              "ACCESS_NETWORK_STATE",
+              "RECORD_AUDIO",
+              "READ_MEDIA_IMAGES",
+              "READ_EXTERNAL_STORAGE"
             ]
           }
         }
@@ -47,7 +50,15 @@
       "expo-asset",
       "expo-secure-store",
       "expo-localization",
-      "expo-router"
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "L'app a besoin d'accéder à vos photos pour joindre une image à votre message."
+        }
+      ],
+      "expo-file-system",
+      "./plugins/withAndroidPermissions"
     ],
     "runtimeVersion": {
       "policy": "appVersion"
