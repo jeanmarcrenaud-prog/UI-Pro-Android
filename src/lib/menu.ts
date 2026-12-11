@@ -62,6 +62,12 @@ export function useTopMenu(options: UseTopMenuOptions = {}): TopMenuState {
         label: t.menuHistory,
         onPress: run(() => router.push('/history')),
       },
+      {
+        key: 'about',
+        icon: 'ℹ️',
+        label: t.menuAbout,
+        onPress: run(() => router.push('/about')),
+      },
     ];
     if (options.onNewChat) {
       list.push({

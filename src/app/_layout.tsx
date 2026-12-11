@@ -2,6 +2,7 @@
 // /        → écran chat
 // /config  → configuration serveur/voix/langue (modal)
 // /history → conversations archivées (modal)
+// /about   → nom, version, serveur et modèle (modal)
 
 import { useEffect } from 'react';
 import { Stack } from 'expo-router';
@@ -22,6 +23,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="config" options={{ presentation: 'modal' }} />
         <Stack.Screen name="history" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="about" options={{ presentation: 'modal' }} />
       </Stack>
       {/* Fond sombre → icônes de barre d'état claires */}
       <StatusBar style="light" />
