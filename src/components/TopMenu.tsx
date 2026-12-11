@@ -1,6 +1,7 @@
 // ─── TopMenu : menu déroulant sous le header (Material 3) ────
 // Overlay posé au-dessus de la conversation : fond atténué + panneau de
 // lignes. Aucun dep native — pur View/TouchableOpacity.
+import { Fragment } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { useT } from '@/i18n';
@@ -11,6 +12,8 @@ export interface MenuEntry {
   icon: string;
   label: string;
   onPress: () => void;
+  /** Filet décoratif au-dessus de la ligne : groupe détaché du reste. */
+  divider?: boolean;
 }
 
 export interface TopMenuProps {
@@ -48,22 +51,24 @@ export function TopMenu({
         style={[styles.panel, { top: topInset + panelTop }]}
         accessibilityRole="menu"
       >
-        {entries.map((entry) => (
-          <TouchableOpacity
-            key={entry.key}
-            style={styles.row}
+        {entries.map((entry, index) => (
+          <Fragment key={entry.key}>
+            {entry.divider && index > 0 ? <View style={styles.divider} /> : null}
+            <TouchableOpacity
+              style={styles.row}
             activeOpacity={0.7}
             onPress={() => {
               onClose();
               entry.onPress();
             }}
-            accessibilityRole="menuitem"
-          >
-            <Text style={styles.icon}>{entry.icon}</Text>
-            <Text style={styles.label} numberOfLines={1}>
-              {entry.label}
-            </Text>
-          </TouchableOpacity>
+              accessibilityRole="menuitem"
+            >
+              <Text style={styles.icon}>{entry.icon}</Text>
+              <Text style={styles.label} numberOfLines={1}>
+                {entry.label}
+              </Text>
+            </TouchableOpacity>
+          </Fragment>
         ))}
       </View>
     </View>
@@ -102,6 +107,13 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     minHeight: 48,
     paddingHorizontal: spacing.lg,
+  },
+  // Filet : séparateur décoratif, pas de texte → seuil de séparation seule.
+  divider: {
+    height: 1,
+    backgroundColor: colors.disabledFill,
+    marginVertical: spacing.sm,
+    marginHorizontal: spacing.lg,
   },
   icon: { fontSize: 18, width: 24, textAlign: 'center' },
   label: { fontSize: 15, color: colors.textPrimary, flexShrink: 1 },

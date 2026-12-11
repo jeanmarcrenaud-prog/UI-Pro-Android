@@ -60,6 +60,7 @@ const PAIRS = [
   [colors.warning, colors.configBg, 'http warning on configBg', 4.5],
   // ☰ ouvert / pastille de menu : la séparation vient du ton, pas d'une frontière.
   [colors.surface, colors.bg, 'menu pill vs bg (separation)', 1.2],
+  [colors.disabledFill, colors.surface, 'menu divider vs panel (separation)', 1.2],
 ];
 
 let fails = 0;

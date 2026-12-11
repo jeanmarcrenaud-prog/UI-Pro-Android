@@ -9,6 +9,13 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    version: '1.0.5',
+    date: '2026-12-11',
+    notes: [
+      'Menu : « À propos » déplacé en bas, sous un filet ; « Accueil » a désormais un effet sur l\u0027accueil (remonte au dernier message) et dépile la modale ailleurs.',
+    ],
+  },
+  {
     version: '1.0.4',
     date: '2026-12-11',
     notes: [

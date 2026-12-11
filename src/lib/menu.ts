@@ -11,6 +11,8 @@ import { useT } from '@/i18n';
 export interface UseTopMenuOptions {
   /** Entrée « Nouvelle conversation » — écran de chat uniquement. */
   onNewChat?: () => void;
+  /** Effet visible de « Accueil » quand on s'y trouve déjà. */
+  onHome?: () => void;
 }
 
 export interface TopMenuState {
@@ -21,6 +23,8 @@ export interface TopMenuState {
 }
 
 export function useTopMenu(options: UseTopMenuOptions = {}): TopMenuState {
+  // Déstructuré : l'objet passed par l'écran est recréé à chaque rendu.
+  const { onHome, onNewChat } = options;
   const router = useRouter();
   // Typage expo-router = tuples littéraux : on élargit pour pouvoir compter.
   const segments = useSegments() as readonly string[];
@@ -42,12 +46,19 @@ export function useTopMenu(options: UseTopMenuOptions = {}): TopMenuState {
         key: 'home',
         icon: '🏠',
         label: t.homeTitle,
-        // Déjà sur l'accueil : rien à re-naviguer, le menu se referme simplement.
-        // Modale au premier plan : on la dépile plutôt que d'empiler une nouvelle home.
+        // segments vide = écran principal déjà au premier plan : on ne
+        // navigue pas, on donne un retour visible (onHome).
+        // Sinon : modale au premier plan → on la dépile, repli = replace.
         onPress: run(() => {
-          if (segments.length === 0) return;
-          if (router.canDismiss()) router.dismiss();
-          else router.replace('/');
+          if (segments.length === 0) {
+            onHome?.();
+            return;
+          }
+          if (typeof router.canDismiss === 'function' && router.canDismiss()) {
+            router.dismiss();
+            return;
+          }
+          router.replace('/');
         }),
       },
       {
@@ -62,23 +73,26 @@ export function useTopMenu(options: UseTopMenuOptions = {}): TopMenuState {
         label: t.menuHistory,
         onPress: run(() => router.push('/history')),
       },
-      {
-        key: 'about',
-        icon: 'ℹ️',
-        label: t.menuAbout,
-        onPress: run(() => router.push('/about')),
-      },
     ];
-    if (options.onNewChat) {
+    if (onNewChat) {
       list.push({
         key: 'newChat',
         icon: '✏️',
         label: t.menuNewChat,
-        onPress: run(options.onNewChat),
+        onPress: run(onNewChat),
       });
     }
+    // « À propos » en bas de liste, séparé des actions du quotidien par un filet.
+    list.push({
+      key: 'about',
+      icon: 'ℹ️',
+      label: t.menuAbout,
+      divider: true,
+      onPress: run(() => router.push('/about')),
+    });
+
     return list;
-  }, [options.onNewChat, router, segments, t]);
+  }, [onHome, onNewChat, router, segments, t]);
 
   return { menuOpen, toggleMenu, closeMenu, entries };
 }

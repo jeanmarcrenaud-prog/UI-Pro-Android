@@ -213,7 +213,9 @@ export default function ChatScreen() {
   }, [startNewChat, t]);
 
   // Menu déroulant : accueil, préférences, historique, nouvelle conversation
-  const menu = useTopMenu({ onNewChat: confirmNewChat });
+  // « Accueil » sur l'accueil = remonter au dernier message (retour visible).
+  const goHome = useCallback(() => scrollRef.current?.scrollToEnd({ animated: true }), []);
+  const menu = useTopMenu({ onHome: goHome, onNewChat: confirmNewChat });
 
   // Mode vocal : démarre/arrête la dictée vers le champ de saisie
   const startVoiceInput = useCallback(async () => {
