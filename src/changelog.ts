@@ -1,0 +1,52 @@
+// ─── Notes de version affichées dans « À propos » ─────
+// Source : `git log` du dépôt (sujets de commits + dates), regroupées par
+// version. Ordre : plus récent en premier.
+export interface ReleaseNote {
+  version: string;
+  date: string; // AAAA-MM-JJ, telle que git la renvoie
+  notes: string[];
+}
+
+export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.0.4',
+    date: '2026-12-11',
+    notes: [
+      'À propos enrichi : numéro de build, permissions réelles du manifeste fusionné, notes de version.',
+    ],
+  },
+  {
+    version: '1.0.3',
+    date: '2026-12-11',
+    notes: [
+      'Écran À propos (serveur, modèle actif, moteur, langue, clé API).',
+      'Entrée « À propos » dans le menu ☰, partagée par les trois écrans.',
+    ],
+  },
+  {
+    version: '1.0.2',
+    date: '2026-12-11',
+    notes: [
+      'Renommé « Bulle » : libellé du lanceur, titre du chat, placeholders FR/EN.',
+    ],
+  },
+  {
+    version: '1.0.1',
+    date: '2026-12-11',
+    notes: [
+      'Menu ☰ : Accueil (ferme les modales), Préférences, Historique, Nouvelle conversation.',
+      'Bulles : pilule utilisateur bleue #2F6FD0, carte assistante #1E1E1E, audit de contraste 36 paires.',
+      'Thème dark Gemini (noir pur, accent bleu seul).',
+    ],
+  },
+  {
+    version: '1.0.0',
+    date: '2026-12-10',
+    notes: [
+      'Branchement direct Strata sur le LAN (API OpenAI /v1, SSE reasoning-safe, TTS).',
+      'Images en pièce jointe (base64), partage entrant SEND/SEND_MULTIPLE, dictée vocale.',
+      'Vitesse en tok/s sous la réponse (usage SSE), clavier edge-to-edge mesuré.',
+      'Historique multi-sessions (20 conversations, restauration).',
+    ],
+  },
+];

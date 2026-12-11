@@ -3,7 +3,10 @@
     "name": "Bulle",
     "slug": "bulle",
     "scheme": "bulle",
-    "version": "1.0.3",
+    "version": "1.0.4",
+    "extra": {
+      "buildNumber": 15
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -12,7 +15,7 @@
     },
     "android": {
       "package": "com.jm.ui_pro",
-      "versionCode": 14,
+      "versionCode": 15,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
