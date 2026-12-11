@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { useT } from '@/i18n';
 import { colors, spacing, radius } from '@/theme';
-import type { Msg } from '@/types';
+import type { GenStats, Msg } from '@/types';
 import TypingIndicator from './TypingIndicator';
 
 export interface MessageBubbleProps {
@@ -54,23 +54,34 @@ export default function MessageBubble({
       )}
 
       {msg.content.length > 0 ? (
-        <TouchableOpacity
-          onPress={() => onPlayTts?.(msg)}
-          disabled={!ttsEnabled}
-          style={[styles.tssBtn, msg.playing && styles.tssBtnActive]}
-          accessibilityRole="button"
-          accessibilityLabel={t.speakAloud}
-          accessibilityState={{ disabled: !ttsEnabled, busy: !!msg.playing }}
-        >
-          {msg.playing ? (
-            <ActivityIndicator size="small" color={colors.accent} />
-          ) : (
-            <Text style={styles.tssIcon}>🔊</Text>
-          )}
-        </TouchableOpacity>
+        <View style={styles.assistantFooter}>
+          <TouchableOpacity
+            onPress={() => onPlayTts?.(msg)}
+            disabled={!ttsEnabled}
+            style={[styles.tssBtn, msg.playing && styles.tssBtnActive]}
+            accessibilityRole="button"
+            accessibilityLabel={t.speakAloud}
+            accessibilityState={{ disabled: !ttsEnabled, busy: !!msg.playing }}
+          >
+            {msg.playing ? (
+              <ActivityIndicator size="small" color={colors.accent} />
+            ) : (
+              <Text style={styles.tssIcon}>🔊</Text>
+            )}
+          </TouchableOpacity>
+          {/* Vitesse mesurée : tok/s, tokens générés, durée du décodage */}
+          {msg.stats ? <Text style={styles.statsText}>{formatStats(msg.stats)}</Text> : null}
+        </View>
       ) : null}
     </View>
   );
+}
+
+/** « 52.3 tok/s · 320 tok · 6.1 s » — tokens comptés par le serveur. */
+function formatStats(s: GenStats): string {
+  const tps = s.tokPerSec >= 100 ? s.tokPerSec.toFixed(0) : s.tokPerSec.toFixed(1);
+  const secs = (s.elapsedMs / 1000).toFixed(1);
+  return `${tps} tok/s · ${s.completionTokens} tok · ${secs} s`;
 }
 
 const styles = StyleSheet.create({
@@ -93,6 +104,12 @@ const styles = StyleSheet.create({
   userText: { color: colors.textPrimary, fontSize: 15, lineHeight: 21 },
   assistantBlock: { alignSelf: 'stretch', paddingVertical: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
   botText: { color: colors.textPrimary, fontSize: 15, lineHeight: 22 },
+  assistantFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
   tssBtn: {
     width: 40,
     height: 40,
@@ -100,8 +117,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: spacing.sm,
   },
   tssBtnActive: { backgroundColor: colors.activeSurface },
   tssIcon: { fontSize: 16 },
+  statsText: { fontSize: 11, color: colors.textSecondary },
 });

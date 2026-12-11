@@ -12,6 +12,15 @@ export interface ImageAttachment {
   height?: number;
 }
 
+/** Mesures de génération d'une réponse (source : `usage` du serveur SSE). */
+export interface GenStats {
+  completionTokens: number;
+  reasoningTokens: number;
+  promptTokens: number;
+  elapsedMs: number;
+  tokPerSec: number;
+}
+
 /** Message de conversation (runtime). */
 export interface Msg {
   id: string;
@@ -21,6 +30,8 @@ export interface Msg {
   image?: ImageAttachment;
   /** Runtime uniquement : lecture TTS en cours. Jamais persisté. */
   playing?: boolean;
+  /** Mesures de la réponse (tok/s, tokens, durée) — assistant seulement. */
+  stats?: GenStats;
 }
 
 /** Message persisté (AsyncStorage) — sans l'état runtime `playing` ni l'image base64. */

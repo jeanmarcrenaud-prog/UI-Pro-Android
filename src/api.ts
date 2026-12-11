@@ -51,7 +51,11 @@ export function normalizeBaseUrl(raw: string): string {
 }
 
 function strataHeaders(config: ChatConfig): Record<string, string> {
-  return config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {};
+  // Strata exige `x-api-key` (Bearer seul → 401). Les deux sont envoyés : le
+  // serveur accepte le double header (vérifié) et reste compatible Bearer.
+  return config.apiKey
+    ? { 'x-api-key': config.apiKey, Authorization: `Bearer ${config.apiKey}` }
+    : {};
 }
 
 // ─── Store config (persistée) ────────────────────────

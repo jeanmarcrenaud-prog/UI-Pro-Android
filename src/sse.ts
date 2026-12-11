@@ -20,13 +20,26 @@ export interface StreamChatOptions {
   timeoutMs?: number;
 }
 
+/** Mesures de génération, depuis le chunk `usage` du serveur. */
+export interface StreamStats {
+  completionTokens: number;
+  reasoningTokens: number;
+  promptTokens: number;
+  /** Durée de la phase de décodage (du 1er token à la fin). */
+  elapsedMs: number;
+  tokPerSec: number;
+}
+
 const STREAM_TIMEOUT_MS = 180_000;
+/** Marge après `finish_reason` : le chunk `usage` arrive juste après. */
+const USAGE_GRACE_MS = 1_500;
 
 /**
  * Streame une conversation vers POST /v1/chat/completions (stream: true).
  * onChunk reçoit les fragments `delta.content` au fil de l'eau ;
  * `reasoning_content` (modèles de raisonnement) est ignoré pour l'affichage.
- * Lève StreamAbortedError (name 'AbortError') si signal annulé.
+ * Résout avec les mesures de génération (`StreamStats`), ou `null` si le
+ * serveur n'a renvoyé aucun `usage`. Lève StreamAbortedError si annulé.
  */
 export function streamChat(
   config: ChatConfig,
@@ -34,8 +47,8 @@ export function streamChat(
   messages: ChatMessage[],
   onChunk: (chunk: string) => void,
   options?: StreamChatOptions,
-): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
+): Promise<StreamStats | null> {
+  return new Promise<StreamStats | null>((resolve, reject) => {
     const base = normalizeBaseUrl(config.baseUrl);
     if (!base) {
       reject(new Error('URL du serveur manquante'));
@@ -48,6 +61,9 @@ export function streamChat(
     let done = false;
     let cursor = 0; // offset déjà traité dans xhr.responseText
     let partial = ''; // dernière ligne possiblement coupée
+    let firstTokenAt = 0; // horodatage du premier token décodé
+    let usage: any = null; // chunk `usage` (tokens prompt/completion)
+    let graceTimer: ReturnType<typeof setTimeout> | null = null;
 
     const timer = setTimeout(
       () =>
@@ -59,17 +75,32 @@ export function streamChat(
       timeoutMs,
     );
 
+    function computeStats(): StreamStats | null {
+      const completion = Number(usage?.completion_tokens) || 0;
+      const elapsedMs = firstTokenAt > 0 ? Date.now() - firstTokenAt : 0;
+      if (completion <= 0 || elapsedMs <= 0) return null;
+      return {
+        completionTokens: completion,
+        reasoningTokens:
+          Number(usage?.completion_tokens_details?.reasoning_tokens) || 0,
+        promptTokens: Number(usage?.prompt_tokens) || 0,
+        elapsedMs,
+        tokPerSec: completion / (elapsedMs / 1000),
+      };
+    }
+
     function finish(err?: Error) {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      if (graceTimer) clearTimeout(graceTimer);
       try {
         xhr.abort();
       } catch {
         /* déjà terminé */
       }
       if (err) reject(err);
-      else resolve();
+      else resolve(computeStats());
     }
 
     function processLines() {
@@ -88,12 +119,25 @@ export function streamChat(
         }
         try {
           const d: any = JSON.parse(payload);
+          if (d?.usage) usage = d.usage; // chunk final compté par le serveur
           const choice = Array.isArray(d?.choices) ? d.choices[0] : undefined;
-          const content = choice?.delta?.content;
-          if (typeof content === 'string' && content) onChunk(content);
+          const delta = choice?.delta ?? {};
+          const content = delta.content;
+          if (typeof content === 'string' && content) {
+            if (!firstTokenAt) firstTokenAt = Date.now();
+            onChunk(content);
+          } else if (typeof delta.reasoning_content === 'string') {
+            if (!firstTokenAt) firstTokenAt = Date.now();
+          }
           if (choice?.finish_reason) {
-            finish();
-            return;
+            // Ne pas clore ici : le chunk `usage` arrive juste après.
+            // Fermeture de secours si le socket traîne.
+            if (!graceTimer) {
+              graceTimer = setTimeout(() => {
+                processLines();
+                finish();
+              }, USAGE_GRACE_MS);
+            }
           }
         } catch {
           /* chunk partiel : ignoré */
@@ -137,11 +181,14 @@ export function streamChat(
     xhr.setRequestHeader('Accept', 'text/event-stream');
     xhr.setRequestHeader('Content-Type', 'application/json');
     if (config.apiKey) {
+      // Strata exige `x-api-key` ; Bearer envoyé en plus pour la compatibilité.
+      xhr.setRequestHeader('x-api-key', config.apiKey);
       xhr.setRequestHeader('Authorization', `Bearer ${config.apiKey}`);
     }
     const body = {
       messages,
       stream: true,
+      stream_options: { include_usage: true },
       ...(model ? { model } : {}),
     };
     try {

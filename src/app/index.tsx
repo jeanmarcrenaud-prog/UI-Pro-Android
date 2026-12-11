@@ -41,6 +41,7 @@ import {
   type LlmInfo,
 } from '@/api';
 import { streamChat } from '@/sse';
+import type { StreamStats } from '@/sse';
 import { useT, fmt } from '@/i18n';
 import { colors, spacing } from '@/theme';
 import type { Msg, ContentPart, ImageAttachment } from '@/types';
@@ -345,6 +346,7 @@ export default function ChatScreen() {
     abortRef.current = controller;
 
     let acc = ''; // accumulateur streaming (onChunk reçoit des fragments)
+    let stats: StreamStats | null = null; // mesures de la réponse (tok/s)
     const patch = (content: string) =>
       setMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, content } : m)));
 
@@ -356,7 +358,7 @@ export default function ChatScreen() {
     const payload = [...history, { role: 'user' as const, content: userContent }];
 
     try {
-      await streamChat(
+      stats = await streamChat(
         config,
         modelRef.current,
         payload,
@@ -389,6 +391,11 @@ export default function ChatScreen() {
       }
     } finally {
       abortRef.current = null;
+      const finalStats = stats ?? undefined; // const : le narrowing survit au callback
+      if (finalStats) {
+        // Vitesse mesurée affichée sous la bulle (tok/s, tokens, durée)
+        setMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, stats: finalStats } : m)));
+      }
       // Persiste l'historique une seule fois à la fin de la génération
       // (au lieu d'à chaque token du streaming SSE).
       saveMessages(messagesRef.current);
