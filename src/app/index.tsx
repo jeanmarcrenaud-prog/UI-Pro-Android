@@ -15,6 +15,7 @@ import {
   FlatList,
   RefreshControl,
   Platform,
+  Keyboard,
 } from 'react-native';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -86,6 +87,24 @@ export default function ChatScreen() {
       }, 100);
     }
   }, [messages.length]);
+
+  // ─── Évitement clavier (Android edge-to-edge) ─────────
+  // En edge-to-edge, `adjustResize` ne redimensionne plus la fenêtre : le clavier
+  // recouvre le bas de l'écran. On mesure sa hauteur et on décale la barre de
+  // saisie de cette valeur. iOS garde le KeyboardAvoidingView d'InputBar.
+  const [kbHeight, setKbHeight] = useState(0);
+  useEffect(() => {
+    const onShow = Keyboard.addListener('keyboardDidShow', (e) => {
+      setKbHeight(e.endCoordinates.height);
+      // La liste a rétréci : garder le dernier message visible
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+    });
+    const onHide = Keyboard.addListener('keyboardDidHide', () => setKbHeight(0));
+    return () => {
+      onShow.remove();
+      onHide.remove();
+    };
+  }, []);
 
   // (Re)charge la config à chaque focus : au premier lancement ouvre /config,
   // et après enregistrement depuis la modale les changements sont repris.
@@ -495,7 +514,7 @@ export default function ChatScreen() {
         onStop={stopGeneration}
         busy={loading}
         disabled={!config.baseUrl}
-        bottomInset={insets.bottom}
+        bottomInset={insets.bottom + (Platform.OS === 'android' ? kbHeight : 0)}
         listening={voiceListening}
         onVoicePress={startVoiceInput}
         selectedImage={selectedImage}

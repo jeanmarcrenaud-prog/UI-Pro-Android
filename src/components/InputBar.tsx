@@ -57,9 +57,9 @@ export default function InputBar({
     (value.trim().length > 0 || !!selectedImage) && !busy && !disabled;
 
   return (
-    // iOS : la barre flotte au-dessus du clavier. Android : la fenêtre est
-    // redimensionnée (softwareKeyboardLayoutMode: "resize" dans app.json),
-    // un KAV supplémentaire décalerait la barre deux fois.
+    // iOS : la barre flotte au-dessus du clavier via le KAV. Android (edge-to-edge) :
+    // `adjustResize` ne redimensionne pas la fenêtre, donc l'écran chat décale la
+    // barre avec la hauteur du clavier mesurée (`bottomInset` = insets + clavier).
     <KeyboardAvoidingView
       style={[styles.container, { paddingBottom: spacing.md + bottomInset }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
