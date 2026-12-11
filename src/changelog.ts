@@ -9,6 +9,15 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    version: '1.0.13',
+    date: '2026-12-11',
+    notes: [
+      'Icône du lanceur refaite : bulle de dialogue dégradée bleu #4285F4 → #1E5BC6 sur fond clair, trois points — au lieu des visuels Expo par défaut.',
+      'Adaptive Icon complète : foreground (zone sûre 66 %), background et monochrome (themed icons Android).',
+      'Icône legacy, splash et favicon alignés sur le même motif.',
+    ],
+  },
+  {
     version: '1.0.12',
     date: '2026-12-11',
     notes: [
