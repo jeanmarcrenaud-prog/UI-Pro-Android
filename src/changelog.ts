@@ -9,6 +9,14 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    version: '1.0.11',
+    date: '2026-12-11',
+    notes: [
+      'Renommé « Biscotte » : libellé du lanceur, titre du chat, titre de l\u0027écran À propos, placeholders FR/EN et titre de la feuille de partage.',
+      'Identifiant Android inchangé (com.jm.ui_pro) : mise à jour en place, historique et clé conservés.',
+    ],
+  },
+  {
     version: '1.0.10',
     date: '2026-12-11',
     notes: [

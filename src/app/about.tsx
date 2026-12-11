@@ -105,7 +105,7 @@ export default function AboutScreen() {
       <ScrollView contentContainerStyle={styles.body}>
         {/* Carte d'identité : nom, version, build, état du serveur */}
         <View style={styles.hero}>
-          <Text style={styles.heroName}>✨ Bulle</Text>
+          <Text style={styles.heroName}>✨ Biscotte</Text>
           <Text style={styles.heroMeta}>
             {t.aboutVersion} {version} · {t.aboutBuild} {build}
             {online === null ? '' : online ? ` · ${t.aboutOnline}` : ` · ${t.aboutOffline}`}
