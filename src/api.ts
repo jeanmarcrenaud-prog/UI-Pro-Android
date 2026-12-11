@@ -264,6 +264,10 @@ export interface HealthData {
   available?: boolean;
   status?: string;
   models?: number;
+  /** ok = 2xx · auth = 401/403 · http = autre code · unreachable = pas de réponse. */
+  verdict: 'ok' | 'auth' | 'http' | 'unreachable';
+  /** Code HTTP reçu — absent quand le serveur n'a pas répondu. */
+  code?: number;
   [key: string]: unknown;
 }
 
@@ -358,15 +362,19 @@ export async function checkHealth(
       { method: 'GET', headers: strataHeaders(config) },
       TIMEOUT_MS.health,
     );
-    if (!res.ok) return null;
     const d: any = await res.json().catch(() => null);
-    return {
-      available: true,
-      status: 'ok',
-      models: Array.isArray(d?.data) ? d.data.length : 0,
-    };
+    const models = Array.isArray(d?.data) ? d.data.length : 0;
+    if (res.ok) {
+      return { available: true, status: 'ok', models, verdict: 'ok', code: res.status };
+    }
+    // Une réponse est une réponse : 401 veut dire « serveur joignable, clé refusée ».
+    if (res.status === 401 || res.status === 403) {
+      return { available: true, status: 'auth', models, verdict: 'auth', code: res.status };
+    }
+    return { available: true, status: `http-${res.status}`, models, verdict: 'http', code: res.status };
   } catch {
-    return null;
+    // Pas de réponse du tout : réseau, adresse, serveur éteint.
+    return { available: false, status: 'unreachable', verdict: 'unreachable' };
   }
 }
 

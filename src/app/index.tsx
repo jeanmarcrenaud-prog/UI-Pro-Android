@@ -57,6 +57,7 @@ import InputBar from '@/components/InputBar';
 import SuggestionGrid from '@/components/SuggestionGrid';
 import { TopMenu } from '@/components/TopMenu';
 import { useTopMenu } from '@/lib/menu';
+import { healthNote, healthOkOf } from '@/lib/health';
 
 const DEFAULT_CONFIG: ChatConfig = { baseUrl: '', apiKey: '' }; // URL forcée vide : config obligatoire (route /config)
 
@@ -132,11 +133,20 @@ export default function ChatScreen() {
         setConfig(c);
         setBooted(true);
         if (!c.baseUrl) {
+          // Pas d'adresse = pas de test possible : le dire plutôt que « hors ligne ».
+          setHealthOk(false);
+          setNetworkError(healthNote(null, t, false));
           router.push('/config');
         } else {
           checkHealth(c)
-            .then((h) => { if (alive) setHealthOk(!!h); })
-            .catch(() => { if (alive) setHealthOk(false); });
+            .then((h) => {
+              if (!alive) return;
+              setHealthOk(healthOkOf(h));
+              setNetworkError(healthNote(h, t));
+            })
+            .catch(() => {
+              if (alive) { setHealthOk(false); setNetworkError(healthNote(null, t)); }
+            });
           fetchLlmInfo(c).then((info) => {
             if (!alive) return;
             setLlm(info);
@@ -155,7 +165,7 @@ export default function ChatScreen() {
       return () => {
         alive = false;
       };
-    }, [router])
+    }, [router, t])
   );
 
   // Charge l'historique persisté à l'ouverture
@@ -176,8 +186,8 @@ export default function ChatScreen() {
   const testHealth = useCallback(async () => {
     try {
       const h = await checkHealth(config);
-      setHealthOk(h ? true : false);
-      if (h) setNetworkError(null);
+      setHealthOk(healthOkOf(h));
+      setNetworkError(healthNote(h, t));
     } catch (e: any) {
       setHealthOk(false);
       setNetworkError(e?.message || t.genericError);

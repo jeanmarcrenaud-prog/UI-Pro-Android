@@ -9,6 +9,13 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    version: '1.0.6',
+    date: '2026-12-11',
+    notes: [
+      'Diagnostic réseau : le verdict du serveur est distingué (clé refusée 401/403, code HTTP, aucune réponse, adresse manquante) au lieu d\u0027un « Hors ligne » sans cause.',
+    ],
+  },
+  {
     version: '1.0.5',
     date: '2026-12-11',
     notes: [

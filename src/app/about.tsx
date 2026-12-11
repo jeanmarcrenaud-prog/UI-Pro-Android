@@ -13,6 +13,7 @@ import { getLang, useT } from '@/i18n';
 import { colors, radius, spacing } from '@/theme';
 import { TopMenu } from '@/components/TopMenu';
 import { useTopMenu } from '@/lib/menu';
+import { healthNote, healthOkOf } from '@/lib/health';
 import { CHANGELOG } from '@/changelog';
 import { PERMISSIONS, type PermissionScope } from '@/about-data';
 
@@ -25,6 +26,7 @@ export default function AboutScreen() {
   const [config, setConfig] = useState<ChatConfig | null>(null);
   const [llm, setLlm] = useState<LlmInfo | null>(null);
   const [online, setOnline] = useState<boolean | null>(null);
+  const [serverNote, setServerNote] = useState<string | null>(null);
 
   // Facts du serveur : silencieux si la configuration est vide
   useEffect(() => {
@@ -36,13 +38,15 @@ export default function AboutScreen() {
         if (alive) setLlm(info);
       });
       void checkHealth(cfg).then((h) => {
-        if (alive) setOnline(h !== null);
+        if (!alive) return;
+        setOnline(healthOkOf(h));
+        setServerNote(healthNote(h, t, Boolean(cfg.baseUrl)));
       });
     });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [t]);
 
   const expo = Constants.expoConfig;
   const version = expo?.version ?? '—';
@@ -107,6 +111,7 @@ export default function AboutScreen() {
             {online === null ? '' : online ? ` · ${t.aboutOnline}` : ` · ${t.aboutOffline}`}
           </Text>
         </View>
+        {serverNote ? <Text style={styles.footnote}>{serverNote}</Text> : null}
 
         <SectionTitle>{t.aboutConfig}</SectionTitle>
         <View style={styles.card}>
