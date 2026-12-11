@@ -56,14 +56,16 @@ export function TopMenu({
             {entry.divider && index > 0 ? <View style={styles.divider} /> : null}
             <TouchableOpacity
               style={styles.row}
-            activeOpacity={0.7}
-            onPress={() => {
-              onClose();
-              entry.onPress();
-            }}
+              activeOpacity={0.7}
+              onPress={() => {
+                onClose();
+                entry.onPress();
+              }}
               accessibilityRole="menuitem"
             >
-              <Text style={styles.icon}>{entry.icon}</Text>
+              <View style={styles.iconBox}>
+                <Text style={styles.icon}>{entry.icon}</Text>
+              </View>
               <Text style={styles.label} numberOfLines={1}>
                 {entry.label}
               </Text>
@@ -86,12 +88,14 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
-  // Panneau aligné juste sous le header (hauteur header ≈ 68 px)
+  // Panneau juste sous le header (hauteur header ≈ 68 px), pend sous le ☰ :
+  // le ☰ est à gauche sur les quatre écrans → même inset à gauche.
   panel: {
     position: 'absolute',
     top: 68,
-    right: spacing.lg,
+    left: spacing.lg,
     minWidth: 232,
+    maxWidth: '86%',
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     paddingVertical: spacing.sm,
@@ -115,6 +119,8 @@ const styles = StyleSheet.create({
     marginVertical: spacing.sm,
     marginHorizontal: spacing.lg,
   },
-  icon: { fontSize: 18, width: 24, textAlign: 'center' },
+  // Colonne d'icône figée et centrée : un emoji large ne décale plus le libellé
+  iconBox: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  icon: { fontSize: 16 },
   label: { fontSize: 15, color: colors.textPrimary, flexShrink: 1 },
 });

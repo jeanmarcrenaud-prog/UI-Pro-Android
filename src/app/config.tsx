@@ -268,7 +268,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.configBg },
   menuBtn: {
     position: 'absolute',
-    right: spacing.lg,
+    // même côté que sur les autres écrans, et sous lui : panneau `left` 16
+    left: spacing.lg,
     width: 40,
     height: 40,
     borderRadius: radius.full,

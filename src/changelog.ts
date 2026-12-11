@@ -9,6 +9,14 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    version: '1.0.8',
+    date: '2026-12-11',
+    notes: [
+      'Menu d\u0027alignement : le panneau pend sous le \u2630 (\u00e0 gauche) au lieu de flotter à droite ; l\u0027inset du \u2630 de Pr\u00e9f\u00e9rences align\u00e9 sur les autres \u00e9crans.',
+      'Colonne d\u0027ic\u00f4ne de largeur fix\u00e9e : les libell\u00e9s du menu s\u0027alignent tous, quelle que soit la largeur d\u0027un emoji.',
+    ],
+  },
+  {
     version: '1.0.7',
     date: '2026-12-11',
     notes: [
