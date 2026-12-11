@@ -19,6 +19,8 @@ import {
 } from 'react-native';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useShareIntent } from 'expo-share-intent';
+import type { ShareIntent } from 'expo-share-intent';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -53,6 +55,9 @@ import SuggestionGrid from '@/components/SuggestionGrid';
 
 const DEFAULT_CONFIG: ChatConfig = { baseUrl: '', apiKey: '' }; // URL forcée vide : config obligatoire (route /config)
 
+// Options du hook de partage — identité stable (pas de re-subscription à chaque render).
+const SHARE_INTENT_OPTIONS = { resetOnBackground: false };
+
 // ─── Écran Chat ───────────────────────────────────────
 export default function ChatScreen() {
   const router = useRouter();
@@ -71,6 +76,10 @@ export default function ChatScreen() {
   // En Android edge-to-edge (SDK 35+), le contenu passe sous la barre d'état :
   // on décale le header et la barre de saisie via les insets safe-area.
   const insets = useSafeAreaInsets();
+
+  // Partage entrant : « Partager vers… » depuis n'importe quelle app Android.
+  // resetOnBackground: false → le contenu partagé reste exploitable jusqu'à l'envoi.
+  const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent(SHARE_INTENT_OPTIONS);
 
   // Refs (pas de state -> pas de re-render)
   const tssReqIdRef = useRef(0); // garde anti-callback obsolète du TTS
@@ -279,6 +288,67 @@ export default function ChatScreen() {
   const removeSelectedImage = useCallback(() => {
     setSelectedImage(null);
   }, []);
+
+  // ─── Partage entrant ────────────────────────────────
+  const consumedShareRef = useRef('');
+
+  // Applique un contenu partagé : texte/URL → saisie, image → pièce jointe base64.
+  const applySharedContent = useCallback(
+    async (intent: ShareIntent) => {
+      const key = JSON.stringify({
+        text: intent.text ?? null,
+        url: intent.webUrl ?? null,
+        files: intent.files?.map((f) => f.path) ?? null,
+      });
+      if (consumedShareRef.current === key) return; // déjà consommé (StrictMode / batching)
+      consumedShareRef.current = key;
+
+      const file = intent.files?.[0];
+      const isImage = !!file && (file.mimeType || '').startsWith('image/');
+      const text = (intent.text || intent.webUrl || '').trim();
+      if (file && !isImage) {
+        Alert.alert(t.shareTitle, t.shareUnsupported);
+        return;
+      }
+      if (file) {
+        // Lecture base64 (même chemin que pickImage) pour l'envoi au serveur
+        let base64 = '';
+        try {
+          base64 = await FileSystem.readAsStringAsync(file.path, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+        } catch {
+          /* lecture échouée : on prévient plutôt que d'envoyer du vide */
+        }
+        if (!base64) {
+          Alert.alert(t.imageReadErrorTitle, t.imageReadErrorBody);
+          return;
+        }
+        setSelectedImage({
+          uri: file.path,
+          base64,
+          mimeType: file.mimeType || 'image/jpeg',
+          name: file.fileName || undefined,
+          width: file.width ?? undefined,
+          height: file.height ?? undefined,
+        });
+      }
+      if (text) {
+        setInput((prev) => (prev ? `${prev}\n${text}` : text));
+      }
+    },
+    [t],
+  );
+
+  useEffect(() => {
+    if (!hasShareIntent) return;
+    // On applique d'abord, puis on vide le module natif : la copie JS est gardée.
+    // Consommation d'un événement natif (« Partager vers… ») : la mise à jour
+    // d'état EST la synchronisation attendue, pas une cascade de rendu.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void applySharedContent(shareIntent);
+    resetShareIntent();
+  }, [hasShareIntent, shareIntent, applySharedContent, resetShareIntent]);
 
 
   // Pull-to-refresh : re-teste la santé du serveur
