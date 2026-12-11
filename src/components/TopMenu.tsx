@@ -17,9 +17,19 @@ export interface TopMenuProps {
   visible: boolean;
   entries: MenuEntry[];
   onClose: () => void;
+  /** Hauteur du header au-dessus du panneau (défaut 68). */
+  panelTop?: number;
+  /** inset haut (status bar) : le panneau se cale dessous. */
+  topInset?: number;
 }
 
-export default function TopMenu({ visible, entries, onClose }: TopMenuProps) {
+export function TopMenu({
+  visible,
+  entries,
+  onClose,
+  panelTop = 68,
+  topInset = 0,
+}: TopMenuProps) {
   const t = useT();
   if (!visible) return null;
 
@@ -34,7 +44,10 @@ export default function TopMenu({ visible, entries, onClose }: TopMenuProps) {
         accessibilityLabel={t.menuClose}
       />
 
-      <View style={styles.panel} accessibilityRole="menu">
+      <View
+        style={[styles.panel, { top: topInset + panelTop }]}
+        accessibilityRole="menu"
+      >
         {entries.map((entry) => (
           <TouchableOpacity
             key={entry.key}

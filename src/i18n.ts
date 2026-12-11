@@ -68,6 +68,7 @@ const STRINGS = {
     // Menu déroulant & historique
     menuTitle: 'Menu',
     menuClose: 'Fermer le menu',
+    homeTitle: 'Accueil',
     menuPrefs: 'Préférences',
     menuHistory: 'Historique',
     menuNewChat: 'Nouvelle conversation',
@@ -135,6 +136,7 @@ const STRINGS = {
     // Dropdown menu & history
     menuTitle: 'Menu',
     menuClose: 'Close menu',
+    homeTitle: 'Home',
     menuPrefs: 'Preferences',
     menuHistory: 'History',
     menuNewChat: 'New conversation',

@@ -10,6 +10,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clearSessions, deleteSession, listSessions, setRestoreRequest, type Session } from '@/api';
 import { fmt, useT } from '@/i18n';
 import { colors, radius, spacing } from '@/theme';
+import { TopMenu } from '@/components/TopMenu';
+import { useTopMenu } from '@/lib/menu';
 
 /** Date courte sans Intl (le moteur JS Android ne le garantit pas). */
 function formatDate(ts: number): string {
@@ -22,6 +24,7 @@ export default function HistoryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const t = useT();
+  const menu = useTopMenu();
   const [sessions, setSessions] = useState<Session[]>([]);
 
   const refresh = useCallback(async () => {
@@ -69,6 +72,17 @@ export default function HistoryScreen() {
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}>
       <View style={styles.header}>
+        <TouchableOpacity
+          onPress={menu.toggleMenu}
+          style={[styles.iconBtn, menu.menuOpen && styles.menuBtnActive]}
+          hitSlop={hit}
+          accessibilityRole="button"
+          accessibilityLabel={t.menuTitle}
+          accessibilityState={{ expanded: menu.menuOpen }}
+        >
+          <Text style={styles.menuIcon}>☰</Text>
+        </TouchableOpacity>
+
         <TouchableOpacity
           onPress={() => router.back()}
           style={styles.iconBtn}
@@ -135,6 +149,15 @@ export default function HistoryScreen() {
           </TouchableOpacity>
         )}
       />
+
+      {/* ☰ depuis l'historique : accueil / préférences / historique */}
+      <TopMenu
+        visible={menu.menuOpen}
+        entries={menu.entries}
+        onClose={menu.closeMenu}
+        topInset={insets.top}
+        panelTop={64}
+      />
     </View>
   );
 }
@@ -145,6 +168,8 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 18, fontWeight: '600', color: colors.textPrimary },
   iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   backIcon: { fontSize: 22, color: colors.textPrimary },
+  menuIcon: { fontSize: 20, color: colors.textPrimary },
+  menuBtnActive: { backgroundColor: colors.surface },
   dangerIcon: { fontSize: 17, color: colors.danger },
   list: { paddingBottom: spacing.md },
   sep: { height: spacing.sm },

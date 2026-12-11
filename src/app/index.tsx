@@ -17,7 +17,7 @@ import {
   Platform,
   Keyboard,
 } from 'react-native';
-import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useShareIntent } from 'expo-share-intent';
 import type { ShareIntent } from 'expo-share-intent';
@@ -55,7 +55,8 @@ import Header from '@/components/Header';
 import MessageBubble from '@/components/MessageBubble';
 import InputBar from '@/components/InputBar';
 import SuggestionGrid from '@/components/SuggestionGrid';
-import TopMenu, { type MenuEntry } from '@/components/TopMenu';
+import { TopMenu } from '@/components/TopMenu';
+import { useTopMenu } from '@/lib/menu';
 
 const DEFAULT_CONFIG: ChatConfig = { baseUrl: '', apiKey: '' }; // URL forcée vide : config obligatoire (route /config)
 
@@ -76,8 +77,6 @@ export default function ChatScreen() {
   const [voiceListening, setVoiceListening] = useState(false);
   const [networkError, setNetworkError] = useState<string | null>(null);
   const [selectedImage, setSelectedImage] = useState<ImageAttachment | null>(null);
-  // Menu déroulant (header ☰) : préférences, historique, nouvelle conversation
-  const [menuOpen, setMenuOpen] = useState(false);
   const t = useT();
   // En Android edge-to-edge (SDK 35+), le contenu passe sous la barre d'état :
   // on décale le header et la barre de saisie via les insets safe-area.
@@ -213,14 +212,8 @@ export default function ChatScreen() {
     ]);
   }, [startNewChat, t]);
 
-  const menuEntries = useMemo<MenuEntry[]>(
-    () => [
-      { key: 'prefs', icon: '⚙️', label: t.menuPrefs, onPress: () => router.push('/config') },
-      { key: 'history', icon: '🗂️', label: t.menuHistory, onPress: () => router.push('/history') },
-      { key: 'newChat', icon: '✏️', label: t.menuNewChat, onPress: confirmNewChat },
-    ],
-    [confirmNewChat, router, t],
-  );
+  // Menu déroulant : accueil, préférences, historique, nouvelle conversation
+  const menu = useTopMenu({ onNewChat: confirmNewChat });
 
   // Mode vocal : démarre/arrête la dictée vers le champ de saisie
   const startVoiceInput = useCallback(async () => {
@@ -567,8 +560,8 @@ export default function ChatScreen() {
         }}
         onOpenConfig={() => router.push('/config')}
         onRetry={healthOk === false ? handleRetry : undefined}
-        menuOpen={menuOpen}
-        onToggleMenu={() => setMenuOpen((open) => !open)}
+        menuOpen={menu.menuOpen}
+        onToggleMenu={menu.toggleMenu}
       />
 
       {/* Bannière d'erreur réseau / serveur injoignable */}
@@ -646,11 +639,12 @@ export default function ChatScreen() {
         onRemoveImage={removeSelectedImage}
       />
 
-      {/* Menu déroulant sous le header : préférences / historique / nouveau chat */}
+      {/* Menu déroulant sous le header : accueil / préférences / historique / nouveau chat */}
       <TopMenu
-        visible={menuOpen}
-        entries={menuEntries}
-        onClose={() => setMenuOpen(false)}
+        visible={menu.menuOpen}
+        entries={menu.entries}
+        onClose={menu.closeMenu}
+        topInset={insets.top}
       />
     </View>
   );

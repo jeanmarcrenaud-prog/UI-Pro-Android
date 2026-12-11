@@ -58,6 +58,8 @@ const PAIRS = [
   [colors.configChipText, colors.configInput, 'chip text on white', 4.5],
   [colors.textOnAccent, colors.configCta, 'white on config CTA', 4.5],
   [colors.warning, colors.configBg, 'http warning on configBg', 4.5],
+  // ☰ ouvert / pastille de menu : la séparation vient du ton, pas d'une frontière.
+  [colors.surface, colors.bg, 'menu pill vs bg (separation)', 1.2],
 ];
 
 let fails = 0;

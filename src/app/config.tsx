@@ -27,6 +27,8 @@ import {
 } from '@/api';
 import { useT, setLang, getLang, type Lang } from '@/i18n';
 import { colors, spacing, radius } from '@/theme';
+import { TopMenu } from '@/components/TopMenu';
+import { useTopMenu } from '@/lib/menu';
 
 const TTS_LANGUAGES = ['fr-FR', 'en-US', 'en-GB'] as const;
 
@@ -42,6 +44,8 @@ export default function ConfigScreen() {
   const [savedConfig, setSavedConfig] = useState<ChatConfig | null>(null);
   const t = useT();
   const insets = useSafeAreaInsets();
+  // ☰ : le même menu que sur l'accueil, « Accueil » dépile cette modale
+  const menu = useTopMenu();
 
   // Charge la config persistée (pré-remplit le formulaire)
   useEffect(() => {
@@ -94,6 +98,17 @@ export default function ConfigScreen() {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <TouchableOpacity
+        onPress={menu.toggleMenu}
+        style={[styles.menuBtn, { top: insets.top + 8 }]}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={t.menuTitle}
+        accessibilityState={{ expanded: menu.menuOpen }}
+      >
+        <Text style={styles.menuIcon}>☰</Text>
+      </TouchableOpacity>
+
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
@@ -236,6 +251,14 @@ export default function ConfigScreen() {
           <Text style={styles.btnText}>{t.saveConnect}</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      <TopMenu
+        visible={menu.menuOpen}
+        entries={menu.entries}
+        onClose={menu.closeMenu}
+        topInset={insets.top}
+        panelTop={56}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -243,6 +266,17 @@ export default function ConfigScreen() {
 // ─── Styles ──────────────────────────────────────────
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.configBg },
+  menuBtn: {
+    position: 'absolute',
+    right: spacing.lg,
+    width: 40,
+    height: 40,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuBtnActive: { backgroundColor: colors.activeSurface },
+  menuIcon: { fontSize: 20, color: colors.configTitle },
   scroll: { paddingTop: 48, paddingBottom: spacing.xxl },
   title: {
     fontSize: 30,
