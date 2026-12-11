@@ -1,6 +1,7 @@
 // ─── UI Pro — menu déroulant partagé (☰) ────────────
-// Le même menu sur l'accueil et sur les modales : « Accueil » a donc toujours
-// un effet réel (dépiler la modale au premier plan), jamais une entrée morte.
+// « Accueil » n'apparaît que depuis une modale : sur l'écran de chat on s'y
+// trouve déjà, et l'entrée doublonnait « Nouvelle discussion » (les deux
+// finissent sur le chat, en bas). Aucune ligne morte, aucun doublon.
 
 import { useCallback, useMemo, useState } from 'react';
 import { useRouter, useSegments } from 'expo-router';
@@ -11,8 +12,6 @@ import { useT } from '@/i18n';
 export interface UseTopMenuOptions {
   /** Entrée « Nouvelle conversation » — écran de chat uniquement. */
   onNewChat?: () => void;
-  /** Effet visible de « Accueil » quand on s'y trouve déjà. */
-  onHome?: () => void;
 }
 
 export interface TopMenuState {
@@ -24,7 +23,7 @@ export interface TopMenuState {
 
 export function useTopMenu(options: UseTopMenuOptions = {}): TopMenuState {
   // Déstructuré : l'objet passed par l'écran est recréé à chaque rendu.
-  const { onHome, onNewChat } = options;
+  const { onNewChat } = options;
   const router = useRouter();
   // Typage expo-router = tuples littéraux : on élargit pour pouvoir compter.
   const segments = useSegments() as readonly string[];
@@ -41,39 +40,37 @@ export function useTopMenu(options: UseTopMenuOptions = {}): TopMenuState {
   };
 
   const entries = useMemo<MenuEntry[]>(() => {
-    const list: MenuEntry[] = [
-      {
+    // segments vide = écran de chat au premier plan : « Accueil » n'y a rien
+    // à ajouter, on l'omet (doublon perçu avec « Nouvelle discussion »).
+    const onRoot = segments.length === 0;
+    const list: MenuEntry[] = [];
+    if (!onRoot) {
+      list.push({
         key: 'home',
         icon: '🏠',
         label: t.homeTitle,
-        // segments vide = écran principal déjà au premier plan : on ne
-        // navigue pas, on donne un retour visible (onHome).
-        // Sinon : modale au premier plan → on la dépile, repli = replace.
+        // modale au premier plan → on la dépile ; repli = replace
         onPress: run(() => {
-          if (segments.length === 0) {
-            onHome?.();
-            return;
-          }
           if (typeof router.canDismiss === 'function' && router.canDismiss()) {
             router.dismiss();
             return;
           }
           router.replace('/');
         }),
-      },
-      {
-        key: 'prefs',
-        icon: '⚙️',
-        label: t.menuPrefs,
-        onPress: run(() => router.push('/config')),
-      },
-      {
-        key: 'history',
-        icon: '🗂️',
-        label: t.menuHistory,
-        onPress: run(() => router.push('/history')),
-      },
-    ];
+      });
+    }
+    list.push({
+      key: 'prefs',
+      icon: '⚙️',
+      label: t.menuPrefs,
+      onPress: run(() => router.push('/config')),
+    });
+    list.push({
+      key: 'history',
+      icon: '🗂️',
+      label: t.menuHistory,
+      onPress: run(() => router.push('/history')),
+    });
     if (onNewChat) {
       list.push({
         key: 'newChat',
@@ -92,7 +89,7 @@ export function useTopMenu(options: UseTopMenuOptions = {}): TopMenuState {
     });
 
     return list;
-  }, [onHome, onNewChat, router, segments, t]);
+  }, [onNewChat, router, segments, t]);
 
   return { menuOpen, toggleMenu, closeMenu, entries };
 }

@@ -3,7 +3,7 @@
     "name": "Biscotte",
     "slug": "bulle",
     "scheme": "bulle",
-    "version": "1.0.11",
+    "version": "1.0.12",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.jm.ui_pro",
-      "versionCode": 22,
+      "versionCode": 23,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -26,7 +26,7 @@
       "favicon": "./assets/favicon.png"
     },
     "extra": {
-      "buildNumber": 22,
+      "buildNumber": 23,
       "eas": {
         "projectId": "eeda8c9f-558c-42e5-975c-596d997fdafa"
       }

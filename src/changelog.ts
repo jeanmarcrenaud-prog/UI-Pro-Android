@@ -9,6 +9,14 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    version: '1.0.12',
+    date: '2026-12-11',
+    notes: [
+      'Menu ☰ sans doublon : « Accueil » disparaît depuis l\u0027écran de chat (on s\u0027y trouve déjà) et ne reste que sur les écrans secondaires, où c\u0027est le seul retour.',
+      'Sur le chat : Préférences, Historique, Nouvelle discussion, puis À propos sous le filet.',
+    ],
+  },
+  {
     version: '1.0.11',
     date: '2026-12-11',
     notes: [

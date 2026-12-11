@@ -242,8 +242,7 @@ export default function ChatScreen() {
     [t]
   );
 
-  const goHome = useCallback(() => scrollRef.current?.scrollToEnd({ animated: true }), []);
-  const menu = useTopMenu({ onHome: goHome, onNewChat: confirmNewChat });
+  const menu = useTopMenu({ onNewChat: confirmNewChat });
 
   // Mode vocal : démarre/arrête la dictée vers le champ de saisie
   const startVoiceInput = useCallback(async () => {
