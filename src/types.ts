@@ -61,3 +61,22 @@ export type SuggestionKey = (typeof SUGGESTION_KEYS)[number];
 
 /** Émojis associés aux suggestions (même index que SUGGESTION_KEYS). */
 export const SUGGESTION_ICONS = ['📝', '✍️', '💡', '🎓', '🔎', '🗺️'] as const;
+
+/**
+ * Suggestions proposées quand une photo est en pièce jointe (sélection dans
+ * l'app ou partage entrant depuis une galerie) : toutes lisibles par le modèle
+ * à partir de l'image seule — aucun besoin d'Internet. Nombre **pair** comme
+ * ci-dessus, et envoi avec la pièce jointe (sendWith attache selectedImage).
+ */
+export const IMAGE_SUGGESTION_KEYS = [
+  'img1',
+  'img2',
+  'img3',
+  'img4',
+  'img5',
+  'img6',
+] as const;
+export type ImageSuggestionKey = (typeof IMAGE_SUGGESTION_KEYS)[number];
+
+/** Émojis des suggestions image (même index que IMAGE_SUGGESTION_KEYS). */
+export const IMAGE_SUGGESTION_ICONS = ['🖼️', '🏷️', '📝', '✍️', '🧾', '🔎'] as const;

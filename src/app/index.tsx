@@ -632,8 +632,13 @@ export default function ChatScreen() {
             </Text>
             <Text style={styles.greetingSub}>{t.greetingSub}</Text>
 
+            {/* Une photo en pièce jointe → suggestions lisibles depuis l'image */}
+            <Text style={styles.suggestionsTitle}>
+              {selectedImage ? t.imageSuggestionsTitle : t.suggestionsTitle}
+            </Text>
             <SuggestionGrid
               loading={loading}
+              imageMode={!!selectedImage}
               onSelect={(label) => void sendWith(label)}
             />
           </View>
@@ -694,6 +699,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.textPrimary,
     textAlign: 'center',
+  },
+  suggestionsTitle: {
+    alignSelf: 'stretch',
+    marginTop: 30,
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.textPrimary,
   },
   greetingSub: {
     fontSize: 15,

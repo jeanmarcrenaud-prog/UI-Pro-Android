@@ -9,6 +9,14 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    version: '1.0.10',
+    date: '2026-12-11',
+    notes: [
+      'Partager ou sélectionner une photo bascule les suggestions sur le visuel : décrire, extraire le texte, résumer un document, proposer une légende, traduire, signaler ce à quoi on pourrait améliorer — et l\u0027envoi joint la photo.',
+      'Retirer la photo fait revenir le jeu de suggestions général ; un titre de section a été ajouté (il n\u0027existait pas).',
+    ],
+  },
+  {
     version: '1.0.9',
     date: '2026-12-11',
     notes: [
