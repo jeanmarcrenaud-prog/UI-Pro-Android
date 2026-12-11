@@ -15,6 +15,8 @@ import TypingIndicator from './TypingIndicator';
 export interface MessageBubbleProps {
   msg: Msg;
   onPlayTts?: (msg: Msg) => void;
+  /** Partager la réponse — feuille de partage de l'appareil. */
+  onShare?: (msg: Msg) => void;
   /** TTS disponible (serveur joignable). */
   ttsEnabled: boolean;
   /** En attente du premier token : affiche l'indicateur de frappe. */
@@ -24,6 +26,7 @@ export interface MessageBubbleProps {
 export default function MessageBubble({
   msg,
   onPlayTts,
+  onShare,
   ttsEnabled,
   typing = false,
 }: MessageBubbleProps) {
@@ -57,11 +60,20 @@ export default function MessageBubble({
         <View style={styles.assistantFooter}>
           {/* Vitesse mesurée : tok/s, tokens générés, durée du décodage */}
           {msg.stats ? <Text style={styles.statsText}>{formatStats(msg.stats)}</Text> : null}
-          {/* Action voix à droite, comme Gemini (icônes à gauche, locuteur à droite) */}
+          {/* Partage de la réponse, puis voix à droite (icônes à gauche, locuteur à droite) */}
+          <TouchableOpacity
+            onPress={() => onShare?.(msg)}
+            style={[styles.iconBtn, styles.iconBtnPush]}
+            accessibilityRole="button"
+            accessibilityLabel={t.shareReply}
+            accessibilityState={{ disabled: msg.content.length === 0 }}
+          >
+            <Text style={styles.iconGlyph}>📤</Text>
+          </TouchableOpacity>
           <TouchableOpacity
             onPress={() => onPlayTts?.(msg)}
             disabled={!ttsEnabled}
-            style={[styles.tssBtn, msg.playing && styles.tssBtnActive]}
+            style={[styles.iconBtn, msg.playing && styles.iconBtnActive]}
             accessibilityRole="button"
             accessibilityLabel={t.speakAloud}
             accessibilityState={{ disabled: !ttsEnabled, busy: !!msg.playing }}
@@ -69,7 +81,7 @@ export default function MessageBubble({
             {msg.playing ? (
               <ActivityIndicator size="small" color={colors.accent} />
             ) : (
-              <Text style={styles.tssIcon}>🔊</Text>
+              <Text style={styles.iconGlyph}>🔊</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -120,15 +132,15 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   statsText: { fontSize: 11, color: colors.textSecondary, flexShrink: 1 },
-  // Action voix : icône nue, pas de pastille — la surface reste au contenu
-  tssBtn: {
+  // Actions (partage, voix) : icônes nues, pas de pastille — la surface reste au contenu
+  iconBtn: {
     width: 36,
     height: 36,
     borderRadius: radius.full,
-    marginLeft: 'auto',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tssBtnActive: { backgroundColor: colors.accentSoft },
-  tssIcon: { fontSize: 16 },
+  iconBtnPush: { marginLeft: 'auto' },
+  iconBtnActive: { backgroundColor: colors.accentSoft },
+  iconGlyph: { fontSize: 16 },
 });

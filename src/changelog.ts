@@ -9,6 +9,14 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    version: '1.0.7',
+    date: '2026-12-11',
+    notes: [
+      'Partage d\u0027une réponse : 📤 sous chaque réponse de l\u0027assistant ouvre la feuille de partage de l\u0027appareil.',
+      'Diagnostic réseau affiché (clé refusée, code HTTP, absence de réponse, adresse manquante).',
+    ],
+  },
+  {
     version: '1.0.6',
     date: '2026-12-11',
     notes: [

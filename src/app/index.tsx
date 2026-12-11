@@ -16,6 +16,7 @@ import {
   RefreshControl,
   Platform,
   Keyboard,
+  Share,
 } from 'react-native';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -224,6 +225,23 @@ export default function ChatScreen() {
 
   // Menu déroulant : accueil, préférences, historique, nouvelle conversation
   // « Accueil » sur l'accueil = remonter au dernier message (retour visible).
+  // Partager une réponse : feuille de partage de l'appareil (apps cibles au choix)
+  const shareAnswer = useCallback(
+    async (msg: Msg) => {
+      const text = (msg.content ?? '').trim();
+      if (!text) return;
+      // RN expose Share.share(content, options) → Promise<ShareAction>.
+      // Sur Android la promesse se résout toujours avec `sharedAction`.
+      try {
+        const action = await Share.share({ message: text }, { dialogTitle: t.shareReplyTitle });
+        if (action?.action === 'dismissedAction') return; // l'utilisateur a annulé
+      } catch (e: any) {
+        Alert.alert(t.shareReplyTitle, String(e?.message || t.shareUnavailable));
+      }
+    },
+    [t]
+  );
+
   const goHome = useCallback(() => scrollRef.current?.scrollToEnd({ animated: true }), []);
   const menu = useTopMenu({ onHome: goHome, onNewChat: confirmNewChat });
 
@@ -628,6 +646,7 @@ export default function ChatScreen() {
             <MessageBubble
               msg={item}
               onPlayTts={playTss}
+              onShare={shareAnswer}
               ttsEnabled={!!healthOk}
               typing={typing}
             />
