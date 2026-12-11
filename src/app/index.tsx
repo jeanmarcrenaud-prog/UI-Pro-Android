@@ -3,8 +3,8 @@
 // (API compatible OpenAI, Bearer token).
 // Lecture vocale : expo-speech — synthèse TTS locale de l'appareil
 // (aucune requête serveur pour la voix).
-// UI inspirée de Gemini (Material 3) : fond blanc, surfaces #F0F4F9,
-// accent bleu Google, état vide avec suggestions, bulles user arrondies.
+// UI inspirée de Gemini (Material 3 dark) : fond noir pur, surfaces #1E1E1E,
+// seul accent bleu, bulle utilisateur en pilule à droite, assistant sans bulle.
 
 import {
   Alert,
@@ -552,7 +552,7 @@ export default function ChatScreen() {
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <LinearGradient
-              colors={[colors.accent, colors.accentEnd, '#D96570']}
+              colors={[colors.accent, colors.accentEnd, colors.danger]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
               style={styles.greetingAccent}
@@ -627,7 +627,7 @@ const styles = StyleSheet.create({
   errorBanner: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
-    backgroundColor: '#FDECEA',
+    backgroundColor: colors.surface, // bannière en surface, texte rouge clair
     borderLeftWidth: 4,
     borderLeftColor: colors.danger,
     alignSelf: 'stretch',

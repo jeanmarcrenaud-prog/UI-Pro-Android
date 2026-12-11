@@ -164,10 +164,12 @@ export default function InputBar({
 const styles = StyleSheet.create({
   container: {
     backgroundColor: colors.bg,
-    paddingHorizontal: spacing.md,
+    // Même gouttière que la liste de messages
+    paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
   },
+  // Pilule de saisie : surface pleine, coins très ouverts, aucun filet
   inputPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -184,10 +186,11 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginRight: spacing.sm,
   },
+  // Envoi : pastille bleue, seule zone chromatique du chat
   sendBtn: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -201,51 +204,41 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   sendIconOff: { color: colors.disabledIcon },
+  // Arrêt : icône nue dans la pilule (pas de surface dans une surface)
   stopBtn: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   stopSquare: {
     width: 16,
     height: 16,
     borderRadius: 3,
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dangerFill,
   },
+  // Micro : nu, sauf en écoute (pastille bleue = seul état chromatique)
   voiceBtn: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.sm,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
-  voiceBtnActive: {
-    backgroundColor: colors.danger,
-    borderColor: colors.danger,
-  },
+  voiceBtnActive: { backgroundColor: colors.accentFill },
   voiceIcon: { fontSize: 18 },
   // Image sélectionnée
   imageWrapper: {
     marginRight: spacing.sm,
   },
   imageBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   imageIcon: { fontSize: 18 },
   imagePreview: {
@@ -254,7 +247,7 @@ const styles = StyleSheet.create({
     height: 64,
     borderRadius: 12,
     overflow: 'hidden',
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.activeSurface,
     marginRight: spacing.sm,
   },
   imagePreviewThumb: {
@@ -269,14 +262,14 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dangerFill,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: colors.bg,
   },
   imageRemoveText: {
-    color: '#FFFFFF',
+    color: colors.textOnAccent,
     fontSize: 14,
     fontWeight: '700',
   },

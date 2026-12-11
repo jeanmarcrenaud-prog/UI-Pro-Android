@@ -37,10 +37,17 @@ export default function Header({
         <Text style={styles.headerTitle} accessibilityRole="header">
           ✨ UI Pro
         </Text>
+        {/* Sélecteur de modèle inline, comme Gemini : ligne cliquable + chevron */}
         {llm ? (
-          <Text style={styles.headerModel} numberOfLines={1} accessibilityLabel={t.activeModel}>
-            {[llm.model, llm.provider].filter(Boolean).join(' • ')}
-          </Text>
+          <TouchableOpacity
+            onPress={onOpenConfig}
+            accessibilityRole="button"
+            accessibilityLabel={t.activeModel}
+          >
+            <Text style={styles.headerModel} numberOfLines={1}>
+              {[llm.model, llm.provider].filter(Boolean).join(' • ')} ▾
+            </Text>
+          </TouchableOpacity>
         ) : null}
       </View>
 
@@ -106,8 +113,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
     backgroundColor: colors.bg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+    // Pas de filet : la hiérarchie vient de la typographie et de l'alignement
   },
   headerLeft: { flexShrink: 1, paddingRight: spacing.sm },
   headerTitle: { fontSize: 18, fontWeight: '600', color: colors.textPrimary },
@@ -131,13 +137,14 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontWeight: '500',
   },
+  // Actions : icônes nues, aucune bordure
   iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  retryBtn: { backgroundColor: colors.warning },
+  retryBtn: { backgroundColor: colors.surface },
   iconBtnText: { fontSize: 18 },
 });

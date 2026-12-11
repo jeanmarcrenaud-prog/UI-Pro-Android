@@ -55,6 +55,9 @@ export default function MessageBubble({
 
       {msg.content.length > 0 ? (
         <View style={styles.assistantFooter}>
+          {/* Vitesse mesurée : tok/s, tokens générés, durée du décodage */}
+          {msg.stats ? <Text style={styles.statsText}>{formatStats(msg.stats)}</Text> : null}
+          {/* Action voix à droite, comme Gemini (icônes à gauche, locuteur à droite) */}
           <TouchableOpacity
             onPress={() => onPlayTts?.(msg)}
             disabled={!ttsEnabled}
@@ -69,8 +72,6 @@ export default function MessageBubble({
               <Text style={styles.tssIcon}>🔊</Text>
             )}
           </TouchableOpacity>
-          {/* Vitesse mesurée : tok/s, tokens générés, durée du décodage */}
-          {msg.stats ? <Text style={styles.statsText}>{formatStats(msg.stats)}</Text> : null}
         </View>
       ) : null}
     </View>
@@ -89,9 +90,9 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     maxWidth: '88%',
     backgroundColor: colors.userBubble,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl, // pilule : coin très ouvert, l'alignement dit le rôle
     paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
+    paddingVertical: 12,
   },
   userImage: {
     width: 120,
@@ -99,10 +100,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     marginBottom: spacing.sm,
     alignSelf: 'flex-start',
-    backgroundColor: colors.disabledFill,
+    backgroundColor: colors.activeSurface,
   },
   userText: { color: colors.textPrimary, fontSize: 15, lineHeight: 21 },
-  assistantBlock: { alignSelf: 'stretch', paddingVertical: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
+  // Assistant : aucun conteneur — le texte est posé directement sur le fond
+  assistantBlock: { alignSelf: 'stretch', paddingVertical: 4 },
   botText: { color: colors.textPrimary, fontSize: 15, lineHeight: 22 },
   assistantFooter: {
     flexDirection: 'row',
@@ -110,15 +112,16 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginTop: spacing.sm,
   },
+  statsText: { fontSize: 11, color: colors.textSecondary, flexShrink: 1 },
+  // Action voix : icône nue, pas de pastille — la surface reste au contenu
   tssBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
+    width: 36,
+    height: 36,
+    borderRadius: radius.full,
+    marginLeft: 'auto',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tssBtnActive: { backgroundColor: colors.activeSurface },
+  tssBtnActive: { backgroundColor: colors.accentSoft },
   tssIcon: { fontSize: 16 },
-  statsText: { fontSize: 11, color: colors.textSecondary },
 });

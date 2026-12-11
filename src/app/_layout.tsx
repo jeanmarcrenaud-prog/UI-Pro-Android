@@ -21,7 +21,8 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="config" options={{ presentation: 'modal' }} />
       </Stack>
-      <StatusBar style="dark" />
+      {/* Fond sombre → icônes de barre d'état claires */}
+      <StatusBar style="light" />
     </SafeAreaProvider>
   );
 }
