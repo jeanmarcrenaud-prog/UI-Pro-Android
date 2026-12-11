@@ -4,9 +4,6 @@
     "slug": "bulle",
     "scheme": "bulle",
     "version": "1.0.4",
-    "extra": {
-      "buildNumber": 15
-    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -29,6 +26,7 @@
       "favicon": "./assets/favicon.png"
     },
     "extra": {
+      "buildNumber": 15,
       "eas": {
         "projectId": "eeda8c9f-558c-42e5-975c-596d997fdafa"
       }
