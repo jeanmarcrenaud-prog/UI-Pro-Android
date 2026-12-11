@@ -42,9 +42,22 @@ export type ContentPart =
   | { type: 'text'; text: string }
   | { type: 'image_url'; image_url: { url: string } };
 
-/** Clés de suggestion de l'état vide. */
-export const SUGGESTION_KEYS = ['sug1', 'sug2', 'sug3', 'sug4'] as const;
+/**
+ * Clés de suggestion de l'état vide — **nombre pair** (deux colonnes) :
+ * un impair laisserait une carte vide qui étire l'autre et casse l'alignement.
+ * Chaque libellé est envoyé tel quel au modèle : il doit se lire comme une
+ * instruction adressée à l'assistant, et rester faisable SANS Internet (le
+ * serveur est local, coupé du web) : résumer, rédiger, brainstormer, expliquer.
+ */
+export const SUGGESTION_KEYS = [
+  'sug1',
+  'sug2',
+  'sug3',
+  'sug4',
+  'sug5',
+  'sug6',
+] as const;
 export type SuggestionKey = (typeof SUGGESTION_KEYS)[number];
 
-/** Émojis associés aux suggestions (index aligné sur SUGGESTION_KEYS). */
-export const SUGGESTION_ICONS = ['💻', '🐛', '✍️', '💡'] as const;
+/** Émojis associés aux suggestions (même index que SUGGESTION_KEYS). */
+export const SUGGESTION_ICONS = ['📝', '✍️', '💡', '🎓', '🔎', '🗺️'] as const;

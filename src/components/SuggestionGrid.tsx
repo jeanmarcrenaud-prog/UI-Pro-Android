@@ -13,11 +13,14 @@ export interface SuggestionGridProps {
 export default function SuggestionGrid({ loading, onSelect }: SuggestionGridProps) {
   const t = useT();
 
+  // Deux colonnes : une ligne par paire de clés (nombre pair garanti par types.ts)
+  const rowCount = Math.ceil(SUGGESTION_KEYS.length / 2);
+
   return (
     <View style={styles.grid}>
-      {[0, 2].map((rowIdx) => (
+      {Array.from({ length: rowCount }, (_, rowIdx) => (
         <View key={rowIdx} style={styles.row}>
-          {[rowIdx, rowIdx + 1].map((i) => {
+          {[rowIdx * 2, rowIdx * 2 + 1].map((i) => {
             const key: SuggestionKey = SUGGESTION_KEYS[i];
             const label = t[key];
             return (
@@ -49,15 +52,16 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     backgroundColor: colors.surface,
-borderRadius: radius.md,
-shadowColor: '#000',
-shadowOffset: { width: 0, height: 1 },
-shadowOpacity: 0.05,
-shadowRadius: 2,
-elevation: 1,
+    borderRadius: radius.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
     paddingVertical: spacing.lg,
     paddingHorizontal: 14,
-    minHeight: 96,
+    minHeight: 104,
+    justifyContent: 'space-between',
   },
   icon: { fontSize: 18, marginBottom: spacing.sm },
   label: {

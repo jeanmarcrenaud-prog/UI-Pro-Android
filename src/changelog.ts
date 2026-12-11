@@ -9,6 +9,14 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    version: '1.0.9',
+    date: '2026-12-11',
+    notes: [
+      'Suggestions de l\u0027accueil repens\u00e9es : six cartes (r\u00e9sum\u00e9, r\u00e9daction, brainstorm, explication, correction, plan) faisables sans Internet — les anciennes \u00e9taient h\u00e9rit\u00e9es du client code.',
+      'Grille de suggestions g\u00e9n\u00e9rique : le nombre de lignes d\u00e9coule des cl\u00e9s, plus de `[0, 2]` cod\u00e9 en dur.',
+    ],
+  },
+  {
     version: '1.0.8',
     date: '2026-12-11',
     notes: [
