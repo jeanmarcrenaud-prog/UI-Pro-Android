@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "android-client",
-    "slug": "android-client",
-    "scheme": "ui-pro",
-    "version": "1.0.1",
+    "name": "Bulle",
+    "slug": "bulle",
+    "scheme": "bulle",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.jm.ui_pro",
-      "versionCode": 12,
+      "versionCode": 13,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",

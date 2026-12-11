@@ -52,7 +52,7 @@ export default function Header({
 
       <View style={styles.headerLeft}>
         <Text style={styles.headerTitle} accessibilityRole="header">
-          ✨ UI Pro
+          ✨ Bulle
         </Text>
         {/* Sélecteur de modèle inline, comme Gemini : ligne cliquable + chevron */}
         {llm ? (
