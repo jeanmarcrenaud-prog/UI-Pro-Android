@@ -102,9 +102,16 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     backgroundColor: colors.activeSurface,
   },
-  userText: { color: colors.textPrimary, fontSize: 15, lineHeight: 21 },
-  // Assistant : aucun conteneur — le texte est posé directement sur le fond
-  assistantBlock: { alignSelf: 'stretch', paddingVertical: 4 },
+  userText: { color: colors.textOnAccent, fontSize: 15, lineHeight: 21 },
+  // Assistant : bulle discrète — surface sur fond noir, coin ouvert à gauche
+  assistantBlock: {
+    alignSelf: 'flex-start',
+    maxWidth: '92%',
+    backgroundColor: colors.assistantBubble,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
+  },
   botText: { color: colors.textPrimary, fontSize: 15, lineHeight: 22 },
   assistantFooter: {
     flexDirection: 'row',

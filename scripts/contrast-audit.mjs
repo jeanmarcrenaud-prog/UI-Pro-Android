@@ -21,7 +21,13 @@ const ratio = (a, b) => {
 // [fg, bg, description, minimum]
 const PAIRS = [
   [colors.textPrimary, colors.bg, 'chat text on bg', 4.5],
-  [colors.textPrimary, colors.userBubble, 'user bubble text', 4.5],
+  [colors.textOnAccent, colors.userBubble, 'user bubble text', 4.5],
+  [colors.textPrimary, colors.assistantBubble, 'assistant bubble text', 4.5],
+  [colors.textSecondary, colors.assistantBubble, 'stats on assistant bubble', 4.5],
+  // Carte de fond : aucun gris sombre n'atteint 3:1 sur le noir pur (#1E1E1E
+  // plafonne à 1.26:1) — ce n'est pas une frontière de contrôle, donc seuil de
+  // séparation douce, la lisibilité venant du texte sur la carte.
+  [colors.assistantBubble, colors.bg, 'assistant bubble card vs bg (separation)', 1.2],
   [colors.textPrimary, colors.surface, 'suggestion label on surface', 4.5],
   [colors.textSecondary, colors.bg, 'secondary text on bg', 4.5],
   [colors.textSecondary, colors.surface, 'status pill text on surface', 4.5],

@@ -15,7 +15,8 @@ export const colors = {
   bg: '#000000',
   surface: '#1E1E1E',
   surfaceAlt: '#202124',
-  userBubble: '#1E1E1E', // pilule utilisateur, à droite
+  userBubble: accentFill, // pilule utilisateur à droite (blanc 4.83:1)
+  assistantBubble: '#1E1E1E', // bulle assistante : surface discrete sur noir
   activeSurface: '#2A2A2A',
 
   // Texte
