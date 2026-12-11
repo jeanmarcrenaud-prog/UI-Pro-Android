@@ -150,6 +150,114 @@ export async function clearMessages(): Promise<void> {
   }
 }
 
+// ─── Historique multi-sessions (archivage) ───────────
+
+const SESSIONS_KEY = 'ui-pro-sessions';
+const RESTORE_KEY = 'ui-pro-restore';
+const SESSIONS_MAX = 20; // garde le storage borné
+
+/** Conversation archivée. Idempotence : upsert par `id` (= 1er message). */
+export interface Session {
+  id: string;
+  title: string; // extrait du premier message, une ligne
+  startedAt: number; // epoch ms (repris de l'id du 1er message)
+  updatedAt: number; // epoch ms du dernier archivage
+  count: number; // messages non vides archivés
+  messages: PersistedMsg[];
+}
+
+/** Timestamp encodé dans l'id de message (`Date.now().toString(36)`). */
+function startedFrom(id: string, fallback: number): number {
+  const ts = parseInt(id.split('-')[0], 36);
+  return Number.isFinite(ts) && ts > 0 ? ts : fallback;
+}
+
+/** Construit une session archivable ; `null` si la conversation est trop mince. */
+function sessionOf(msgs: PersistedMsg[], now: number): Session | null {
+  const withContent = msgs.filter((m) => m.content.trim().length > 0);
+  if (withContent.length < 2) return null; // une salutation seule n'est pas une conversation
+  const first = withContent[0];
+  const titleSource = withContent.find((m) => m.role === 'user') ?? first;
+  return {
+    id: first.id,
+    title: titleSource.content.replace(/\s+/g, ' ').trim().slice(0, 80),
+    startedAt: startedFrom(first.id, now),
+    updatedAt: now,
+    count: withContent.length,
+    messages: withContent.slice(-100).map(({ id, role, content }) => ({ id, role, content })),
+  };
+}
+
+export async function listSessions(): Promise<Session[]> {
+  try {
+    const raw = await AsyncStorage.getItem(SESSIONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (s: any) =>
+        s && typeof s.id === 'string' && typeof s.title === 'string' && Array.isArray(s.messages),
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** Archive la conversation en cours (remplace l'entrée du même id). */
+export async function archiveSession(msgs: PersistedMsg[]): Promise<Session | null> {
+  const session = sessionOf(msgs, Date.now());
+  if (!session) return null;
+  try {
+    const all = await listSessions();
+    const next = [session, ...all.filter((s) => s.id !== session.id)].slice(0, SESSIONS_MAX);
+    await AsyncStorage.setItem(SESSIONS_KEY, JSON.stringify(next));
+    return session;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadSession(id: string): Promise<PersistedMsg[]> {
+  const all = await listSessions();
+  return all.find((s) => s.id === id)?.messages ?? [];
+}
+
+export async function deleteSession(id: string): Promise<void> {
+  try {
+    const all = await listSessions();
+    await AsyncStorage.setItem(SESSIONS_KEY, JSON.stringify(all.filter((s) => s.id !== id)));
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function clearSessions(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(SESSIONS_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+// Demande de restauration posée par /history, consommée par l'écran Chat.
+export async function setRestoreRequest(id: string): Promise<void> {
+  try {
+    await AsyncStorage.setItem(RESTORE_KEY, id);
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function takeRestoreRequest(): Promise<string | null> {
+  try {
+    const id = await AsyncStorage.getItem(RESTORE_KEY);
+    if (id) await AsyncStorage.removeItem(RESTORE_KEY);
+    return id ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // ─── Types de réponse ────────────────────────────────
 
 export interface HealthData {

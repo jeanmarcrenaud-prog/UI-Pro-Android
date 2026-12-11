@@ -12,6 +12,9 @@ export interface HeaderProps {
   onOpenConfig: () => void;
   /** Retente la connexion au serveur (quand hors ligne). */
   onRetry?: () => void;
+  /** Menu déroulant : ouvert / bascule (préférences + historique). */
+  menuOpen: boolean;
+  onToggleMenu: () => void;
 }
 
 export default function Header({
@@ -21,6 +24,8 @@ export default function Header({
   onClear,
   onOpenConfig,
   onRetry,
+  menuOpen,
+  onToggleMenu,
 }: HeaderProps) {
   const t = useT();
 
@@ -33,6 +38,18 @@ export default function Header({
 
   return (
     <View style={styles.header}>
+      {/* Menu déroulant : préférences + historique */}
+      <TouchableOpacity
+        onPress={onToggleMenu}
+        style={[styles.iconBtn, menuOpen ? styles.menuBtnActive : undefined]}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel={t.menuTitle}
+        accessibilityState={{ expanded: menuOpen }}
+      >
+        <Text style={styles.menuIcon}>☰</Text>
+      </TouchableOpacity>
+
       <View style={styles.headerLeft}>
         <Text style={styles.headerTitle} accessibilityRole="header">
           ✨ UI Pro
@@ -78,16 +95,6 @@ export default function Header({
             <Text style={styles.iconBtnText}>🗑️</Text>
           </TouchableOpacity>
         ) : null}
-
-        <TouchableOpacity
-          onPress={onOpenConfig}
-          style={styles.iconBtn}
-          hitSlop={4}
-          accessibilityRole="button"
-          accessibilityLabel={t.configTitle}
-        >
-          <Text style={styles.iconBtnText}>⚙️</Text>
-        </TouchableOpacity>
 
         {healthOk === false && onRetry ? (
           <TouchableOpacity
@@ -146,5 +153,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   retryBtn: { backgroundColor: colors.surface },
+  // ☰ ouvert : la pastille signale l'état du menu
+  menuBtnActive: { backgroundColor: colors.surface },
+  menuIcon: { fontSize: 20, color: colors.textPrimary },
   iconBtnText: { fontSize: 18 },
 });

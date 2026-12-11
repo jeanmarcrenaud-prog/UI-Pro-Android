@@ -17,7 +17,7 @@ import {
   Platform,
   Keyboard,
 } from 'react-native';
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useShareIntent } from 'expo-share-intent';
 import type { ShareIntent } from 'expo-share-intent';
@@ -38,6 +38,9 @@ import {
   loadMessages,
   saveMessages,
   clearMessages,
+  archiveSession,
+  loadSession,
+  takeRestoreRequest,
   type ChatConfig,
   type ChatResponse,
   type LlmInfo,
@@ -52,6 +55,7 @@ import Header from '@/components/Header';
 import MessageBubble from '@/components/MessageBubble';
 import InputBar from '@/components/InputBar';
 import SuggestionGrid from '@/components/SuggestionGrid';
+import TopMenu, { type MenuEntry } from '@/components/TopMenu';
 
 const DEFAULT_CONFIG: ChatConfig = { baseUrl: '', apiKey: '' }; // URL forcée vide : config obligatoire (route /config)
 
@@ -72,6 +76,8 @@ export default function ChatScreen() {
   const [voiceListening, setVoiceListening] = useState(false);
   const [networkError, setNetworkError] = useState<string | null>(null);
   const [selectedImage, setSelectedImage] = useState<ImageAttachment | null>(null);
+  // Menu déroulant (header ☰) : préférences, historique, nouvelle conversation
+  const [menuOpen, setMenuOpen] = useState(false);
   const t = useT();
   // En Android edge-to-edge (SDK 35+), le contenu passe sous la barre d'état :
   // on décale le header et la barre de saisie via les insets safe-area.
@@ -139,6 +145,14 @@ export default function ChatScreen() {
           });
         }
       });
+      // Restauration demandée depuis l'écran Historique (demande posée en storage)
+      takeRestoreRequest().then((id) => {
+        if (!alive || !id) return;
+        loadSession(id).then((msgs) => {
+          if (!alive || msgs.length === 0) return;
+          setMessages(msgs.map((m) => ({ ...m, playing: false })));
+        });
+      });
       return () => {
         alive = false;
       };
@@ -179,6 +193,34 @@ export default function ChatScreen() {
     setNetworkError(null);
     void testHealth();
   }, [testHealth]);
+
+  // ─── Menu déroulant (header ☰) : préférences / historique / nouveau chat ──
+  // Nouvelle conversation : archive d'abord la conversation en cours, puis vide.
+  const startNewChat = useCallback(async () => {
+    await archiveSession(messagesRef.current);
+    await clearMessages();
+    setMessages([]);
+  }, []);
+
+  const confirmNewChat = useCallback(() => {
+    if (messagesRef.current.length === 0) {
+      void startNewChat();
+      return;
+    }
+    Alert.alert(t.menuNewChat, t.newChatMessage, [
+      { text: t.cancel, style: 'cancel' },
+      { text: t.clear, style: 'destructive', onPress: () => void startNewChat() },
+    ]);
+  }, [startNewChat, t]);
+
+  const menuEntries = useMemo<MenuEntry[]>(
+    () => [
+      { key: 'prefs', icon: '⚙️', label: t.menuPrefs, onPress: () => router.push('/config') },
+      { key: 'history', icon: '🗂️', label: t.menuHistory, onPress: () => router.push('/history') },
+      { key: 'newChat', icon: '✏️', label: t.menuNewChat, onPress: confirmNewChat },
+    ],
+    [confirmNewChat, router, t],
+  );
 
   // Mode vocal : démarre/arrête la dictée vers le champ de saisie
   const startVoiceInput = useCallback(async () => {
@@ -501,6 +543,9 @@ export default function ChatScreen() {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active' && config.baseUrl) {
         testHealth();
+      } else if (state !== 'active') {
+        // Arrière-plan : archive la conversation (upsert par id → pas de doublon)
+        void archiveSession(messagesRef.current);
       }
     });
     return () => sub.remove();
@@ -522,6 +567,8 @@ export default function ChatScreen() {
         }}
         onOpenConfig={() => router.push('/config')}
         onRetry={healthOk === false ? handleRetry : undefined}
+        menuOpen={menuOpen}
+        onToggleMenu={() => setMenuOpen((open) => !open)}
       />
 
       {/* Bannière d'erreur réseau / serveur injoignable */}
@@ -597,6 +644,13 @@ export default function ChatScreen() {
         selectedImage={selectedImage}
         onImagePress={pickImage}
         onRemoveImage={removeSelectedImage}
+      />
+
+      {/* Menu déroulant sous le header : préférences / historique / nouveau chat */}
+      <TopMenu
+        visible={menuOpen}
+        entries={menuEntries}
+        onClose={() => setMenuOpen(false)}
       />
     </View>
   );
