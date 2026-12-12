@@ -1,5 +1,5 @@
 // ─── UI Pro — écran Config (route /config, modal) ─────
-// Connexion directe au serveur Strata (API OpenAI) : URL LAN,
+// Connexion directe au serveur IA (Strata ou Basalt, API OpenAI) : URL LAN,
 // clé Bearer, modèle, voix TTS de l'appareil, thème.
 // Sauvegarde puis retour au chat (la config est relue au focus du chat).
 
@@ -22,6 +22,8 @@ import {
   loadConfig,
   saveConfig,
   normalizeBaseUrl,
+  BACKEND_PORTS,
+  type BackendKind,
   type ChatConfig,
   type ModelInfo,
 } from '@/api';
@@ -39,6 +41,7 @@ export default function ConfigScreen() {
   const [apiKey, setApiKey] = useState('');
   const [ttsLanguage, setTtsLanguage] = useState<string>('fr-FR');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [backend, setBackend] = useState<BackendKind | undefined>(undefined);
   const [model, setModel] = useState<string>('');
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [savedConfig, setSavedConfig] = useState<ChatConfig | null>(null);
@@ -54,13 +57,14 @@ export default function ConfigScreen() {
       setApiKey(cfg.apiKey);
       setTtsLanguage(cfg.ttsLanguage || 'fr-FR');
       setTheme(cfg.theme || 'light');
+      setBackend(cfg.backend);
       setModel(cfg.model || '');
       setSavedConfig(cfg);
       setReady(true);
     });
   }, []);
 
-  // Liste des modèles exposés par Strata (silencieux si le serveur est injoignable)
+  // Liste des modèles exposés par le serveur (silencieux s'il est injoignable)
   useEffect(() => {
     if (!savedConfig) return;
     let alive = true;
@@ -72,6 +76,18 @@ export default function ConfigScreen() {
     };
   }, [savedConfig]);
 
+  // Choix explicite du moteur : pose l'indice ET aligne le port de l'adresse.
+  const applyBackendPort = (kind: BackendKind) => {
+    setBackend(kind);
+    const port = String(BACKEND_PORTS[kind]);
+    setBaseUrl((prev) => {
+      const t = (prev || '').trim();
+      if (!t) return t;
+      if (/:\d+/.test(t)) return t.replace(/:\d+/, `:${port}`);
+      return t.replace(/(\/v1)?$/, `:${port}$1`);
+    });
+  };
+
   const handleSave = () => {
     // Normalisation de l'URL (M3) : schéma + suffixe /v1 unique
     const u = baseUrl.trim().replace(/\/+$/, '');
@@ -81,7 +97,7 @@ export default function ConfigScreen() {
       Alert.alert(t.configTitle, t.urlInvalid);
       return;
     }
-    saveConfig({ baseUrl: normalizeBaseUrl(url), apiKey, ttsLanguage, model, theme });
+    saveConfig({ baseUrl: normalizeBaseUrl(url), apiKey, backend, ttsLanguage, model, theme });
     if (router.canGoBack()) {
       router.back();
     } else {
@@ -141,6 +157,25 @@ export default function ConfigScreen() {
         {baseUrl.trim() !== '' && !baseUrl.includes('https://') && (
           <Text style={styles.hintWarn}>{t.httpWarning}</Text>
         )}
+
+        <Text style={styles.sectionTitle}>{t.backendTitle}</Text>
+        <View style={styles.chipRow}>
+          {(['strata', 'basalt'] as BackendKind[]).map((kind) => (
+            <TouchableOpacity
+              key={kind}
+              onPress={() => applyBackendPort(kind)}
+              style={[styles.chip, backend === kind && styles.chipActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: backend === kind }}
+              accessibilityLabel={kind}
+            >
+              <Text style={backend === kind ? styles.chipTextActive : styles.chipText}>
+                {kind === 'strata' ? 'Strata' : 'Basalt'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <Text style={styles.hint}>{t.backendHint}</Text>
 
         <TextInput
           style={[styles.input, styles.inputShort]}

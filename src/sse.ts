@@ -1,4 +1,4 @@
-// ─── Streaming SSE — API OpenAI du serveur Strata ──────
+// ─── Streaming SSE — API OpenAI (Strata ou Basalt) ─────
 // React Native n'a pas d'EventSource : lecture progressive de
 // xhr.responseText via XHR. Chunks `data: {choices:[{delta:{content}}]}`,
 // lignes `: keep-alive` ignorées, fin sur `data: [DONE]` ou finish_reason.
@@ -148,7 +148,7 @@ export function streamChat(
     xhr.onprogress = () => processLines();
     xhr.onload = () => {
       if (xhr.status === 401 || xhr.status === 403) {
-        finish(new Error('Clé API invalide (401/403) — vérifie la clé Strata'));
+        finish(new Error('Clé API invalide (401/403) — vérifie la clé du serveur'));
         return;
       }
       if (xhr.status < 200 || xhr.status >= 300) {
@@ -181,7 +181,7 @@ export function streamChat(
     xhr.setRequestHeader('Accept', 'text/event-stream');
     xhr.setRequestHeader('Content-Type', 'application/json');
     if (config.apiKey) {
-      // Strata exige `x-api-key` ; Bearer envoyé en plus pour la compatibilité.
+      // Strata et Basalt exigent `x-api-key` ; Bearer envoyé en plus pour la compatibilité.
       xhr.setRequestHeader('x-api-key', config.apiKey);
       xhr.setRequestHeader('Authorization', `Bearer ${config.apiKey}`);
     }

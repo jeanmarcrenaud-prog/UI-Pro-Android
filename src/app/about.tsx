@@ -66,7 +66,7 @@ export default function AboutScreen() {
     [t.aboutBuild, build],
     [t.aboutServer, config?.baseUrl ? config.baseUrl : t.aboutUnset],
     [t.aboutModel, llm?.model ?? config?.model ?? t.aboutUnset],
-    [t.aboutEngine, llm?.provider ?? 'strata'],
+    [t.aboutEngine, llm?.provider || t.aboutUnset],
     [t.aboutLang, getLang().toUpperCase()],
     [t.aboutKey, t.aboutKeyStored],
   ];

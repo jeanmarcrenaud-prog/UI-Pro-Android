@@ -14,11 +14,11 @@ const STRINGS = {
   fr: {
     // Config
     configTitle: '⚙️ Configuration',
-    configSubtitle: 'Connexion directe au serveur Strata (API compatible OpenAI)',
-    serverPlaceholder: 'URL Strata (ex: http://192.168.0.114:47832/v1)',
-    serverHint: 'Émulateur Android : http://10.0.2.2:47832/v1 — Device physique : http://<IP-du-PC>:47832/v1 (Strata doit partager le réseau local)',
+    configSubtitle: 'Connexion directe au serveur IA (Strata ou Basalt, API compatible OpenAI)',
+    serverPlaceholder: 'URL du serveur (ex: http://192.168.0.114:47832/v1)',
+    serverHint: 'Émulateur Android : http://10.0.2.2:47832/v1 — Device physique : http://<IP-du-PC>:47832/v1 (le serveur doit partager le réseau local)',
     httpWarning: '⚠ Connexion non chiffrée (HTTP) — LAN/dev uniquement. Exposer hors LAN : HTTPS ou tunnel.',
-    apiKeyPlaceholder: 'Clé API Strata (Bearer)',
+    apiKeyPlaceholder: 'Clé API du serveur (Bearer)',
     modelTitle: 'Modèle LLM',
     modelHint: 'Modèle par défaut (vide) : le serveur utilise son modèle actif.',
     modelLoadedSuffix: '(chargé)',
@@ -27,10 +27,12 @@ const STRINGS = {
     languageTitle: 'Langue',
     urlInvalid: 'URL invalide — format attendu : http://192.168.0.114:47832/v1',
     saveConnect: '💾 Enregistrer & Connecter',
+    backendTitle: 'Moteur',
+    backendHint: 'Strata écoute sur le port 47832, Basalt sur le port 8080. Le port déduit le moteur automatiquement.',
     // Chat
     connected: 'Connecté',
     offline: 'Hors ligne',
-  healthNoAddress: 'Aucune adresse Strata enregistrée — ouvre Préférences (☰ → ⚙️).',
+  healthNoAddress: 'Aucune adresse serveur enregistrée — ouvre Préférences (☰ → ⚙️).',
   healthAuth: 'Serveur joignable mais clé refusée (401/403) — vérifie la clé en Préférences.',
   healthHttp: 'Serveur joignable, réponse HTTP {code} — modèle indisponible ?',
   healthUnreachable: 'Serveur sans réponse — vérifie l\u0027adresse et le Wi-Fi (même réseau).',
@@ -43,6 +45,7 @@ const STRINGS = {
     shareReply: 'Partager la réponse',
     shareReplyTitle: 'Biscotte — réponse',
     shareUnavailable: 'Partage indisponible sur cet appareil.',
+    regenerate: 'Régénérer la réponse',
     inputPlaceholder: 'Parle à Biscotte…',
     startListening: 'Parler',
     stopListening: 'Arrêter',
@@ -63,6 +66,8 @@ const STRINGS = {
     genericError: 'Erreur',
     greeting: 'Bonjour 👋',
     greetingSub: 'Comment puis-je t’aider aujourd’hui ?',
+    systemDate: 'Contexte : aujourd’hui est le {date}.',
+    greetingDate: 'Nous sommes le {date}.',
     sug1: 'Résume un texte que je vais coller',
     sug2: 'Rédige un mail professionnel',
     sug3: 'Brainstorme dix idées sur un sujet',
@@ -119,7 +124,7 @@ const STRINGS = {
     aboutScopeExpo: 'exposée par un module Expo',
     aboutScopeLib: 'exposée par une librairie native',
     aboutChangelog: 'Notes de version',
-    permInternet: 'Appels au serveur Strata (API + SSE)',
+    permInternet: 'Appels au serveur IA (API + SSE)',
     permMic: 'Dictée vocale',
     permPhotos: 'Photos jointes aux messages',
     permCamera: 'Prise de vue depuis la galerie',
@@ -129,15 +134,15 @@ const STRINGS = {
     permVibrate: "Retour haptique — pas demandé par l'app",
     permReceiver: 'Récepteur dynamique interne',
     aboutCredits:
-      'Client local — Strata sur le LAN · Expo Router · Material 3 dark',
+      'Client local — Strata ou Basalt sur le LAN · Expo Router · Material 3 dark',
   },
   en: {
     configTitle: '⚙️ Configuration',
-    configSubtitle: 'Direct connection to your Strata server (OpenAI-compatible API)',
-    serverPlaceholder: 'Strata URL (e.g. http://192.168.0.114:47832/v1)',
-    serverHint: 'Android emulator: http://10.0.2.2:47832/v1 — Physical device: http://<PC-LAN-IP>:47832/v1 (Strata must share on the local network)',
+    configSubtitle: 'Direct connection to your AI server (Strata or Basalt, OpenAI-compatible API)',
+    serverPlaceholder: 'Server URL (e.g. http://192.168.0.114:47832/v1)',
+    serverHint: 'Android emulator: http://10.0.2.2:47832/v1 — Physical device: http://<PC-LAN-IP>:47832/v1 (the server must share on the local network)',
     httpWarning: '⚠ Unencrypted connection (HTTP) — LAN/dev only. To expose beyond LAN: HTTPS or a tunnel.',
-    apiKeyPlaceholder: 'Strata API key (Bearer)',
+    apiKeyPlaceholder: 'Server API key (Bearer)',
     modelTitle: 'LLM model',
     modelHint: 'Default model (empty): the server uses its active model.',
     modelLoadedSuffix: '(loaded)',
@@ -146,9 +151,11 @@ const STRINGS = {
     languageTitle: 'Language',
     urlInvalid: 'Invalid URL — expected format: http://192.168.0.114:47832/v1',
     saveConnect: '💾 Save & Connect',
+    backendTitle: 'Engine',
+    backendHint: 'Strata listens on port 47832, Basalt on port 8080. The port infers the engine automatically.',
     connected: 'Online',
     offline: 'Offline',
-  healthNoAddress: 'No Strata address saved — open Preferences (☰ → ⚙️).',
+  healthNoAddress: 'No server address saved — open Preferences (☰ → ⚙️).',
   healthAuth: 'Server reachable but key refused (401/403) — check the key in Preferences.',
   healthHttp: 'Server reachable, HTTP {code} response — model unavailable?',
   healthUnreachable: 'No answer from the server — check the address and the Wi-Fi (same network).',
@@ -161,6 +168,7 @@ const STRINGS = {
     shareReply: 'Share the answer',
     shareReplyTitle: 'Biscotte — answer',
     shareUnavailable: 'Share unavailable on this device.',
+    regenerate: 'Regenerate response',
     inputPlaceholder: 'Talk to Biscotte…',
     startListening: 'Speak',
     stopListening: 'Stop',
@@ -181,6 +189,8 @@ const STRINGS = {
     genericError: 'Error',
     greeting: 'Hello 👋',
     greetingSub: 'How can I help you today?',
+    systemDate: 'Context: today is {date}.',
+    greetingDate: 'Today is {date}.',
     sug1: 'Summarise a text I paste in',
     sug2: 'Draft a professional email',
     sug3: 'Brainstorm ten ideas on a topic',
@@ -236,7 +246,7 @@ const STRINGS = {
     aboutScopeExpo: 'exposed by an Expo module',
     aboutScopeLib: 'exposed by a native library',
     aboutChangelog: 'Release notes',
-    permInternet: 'Calls to the Strata server (API + SSE)',
+    permInternet: 'Calls to the AI server (API + SSE)',
     permMic: 'Voice dictation',
     permPhotos: 'Photos attached to messages',
     permCamera: 'Taking a photo from the gallery',
@@ -246,11 +256,27 @@ const STRINGS = {
     permVibrate: 'Haptics — not requested by the app',
     permReceiver: 'Internal dynamic receiver',
     aboutCredits:
-      'Local client — Strata on the LAN · Expo Router · Material 3 dark',
+      'Local client — Strata or Basalt on the LAN · Expo Router · Material 3 dark',
   },
 } as const;
 
 export type Strings = (typeof STRINGS)[Lang];
+
+// Noms de jours et de mois, formatés à la main : pas d'Intl côté Android.
+const DAY_NAMES: Record<Lang, string[]> = {
+  fr: ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'],
+  en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+};
+const MONTH_NAMES: Record<Lang, string[]> = {
+  fr: ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+
+/** Date du jour en toutes lettres, langue de l'appareil. Ex: « samedi 12 décembre 2026 ». */
+export function todayDate(lang: Lang): string {
+  const now = new Date();
+  return `${DAY_NAMES[lang][now.getDay()]} ${now.getDate()} ${MONTH_NAMES[lang][now.getMonth()]} ${now.getFullYear()}`;
+}
 
 function detectDeviceLang(): Lang {
   const code = getLocales()[0]?.languageCode;

@@ -9,6 +9,26 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    version: '1.0.15',
+    date: '2026-12-12',
+    notes: [
+      'Double backend : l\u0027application accepte Strata (port 47832) ou Basalt (port 8080) — le moteur est déduit du port de l\u0027adresse.',
+      'Sélecteur Strata/Basalt dans Préférences : aligne le port et persiste le choix du moteur.',
+      'Libellés génériques : plus de « Strata » codé en dur (placeholders, indications, À propos, messages d\u0027erreur).',
+      'Bouton \u21bb sous la dernière réponse : régénère la réponse depuis le dernier message utilisateur.',
+    ],
+  },
+  {
+    version: '1.0.14',
+    date: '2026-12-12',
+    notes: [
+      'Modèle informé du réel : date actuelle (jour, date, mois, année) envoyée en contexte à chaque requête, sans message `system` (Strata ne l\u0027expose pas).',
+      'Date affichée sur l\u0027écran d\u0027accueil.',
+      'Formatage manuel (pas d\u0027Intl), français et anglais.',
+      'Outils web : indisponibles côté serveur (routes /v1/tools, /v1/search en 404) — non simulés.',
+    ],
+  },
+  {
     version: '1.0.13',
     date: '2026-12-11',
     notes: [

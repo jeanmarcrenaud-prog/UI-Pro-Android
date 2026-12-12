@@ -17,6 +17,8 @@ export interface MessageBubbleProps {
   onPlayTts?: (msg: Msg) => void;
   /** Partager la réponse — feuille de partage de l'appareil. */
   onShare?: (msg: Msg) => void;
+  /** Régénérer la réponse (fourni uniquement sur la dernière bulle assistant). */
+  onRegenerate?: (msg: Msg) => void;
   /** TTS disponible (serveur joignable). */
   ttsEnabled: boolean;
   /** En attente du premier token : affiche l'indicateur de frappe. */
@@ -27,6 +29,7 @@ export default function MessageBubble({
   msg,
   onPlayTts,
   onShare,
+  onRegenerate,
   ttsEnabled,
   typing = false,
 }: MessageBubbleProps) {
@@ -60,6 +63,17 @@ export default function MessageBubble({
         <View style={styles.assistantFooter}>
           {/* Vitesse mesurée : tok/s, tokens générés, durée du décodage */}
           {msg.stats ? <Text style={styles.statsText}>{formatStats(msg.stats)}</Text> : null}
+          {/* Régénérer la réponse (uniquement fourni sur la dernière bulle) */}
+          {onRegenerate ? (
+            <TouchableOpacity
+              onPress={() => onRegenerate(msg)}
+              style={styles.iconBtn}
+              accessibilityRole="button"
+              accessibilityLabel={t.regenerate}
+            >
+              <Text style={styles.iconGlyph}>↻</Text>
+            </TouchableOpacity>
+          ) : null}
           {/* Partage de la réponse, puis voix à droite (icônes à gauche, locuteur à droite) */}
           <TouchableOpacity
             onPress={() => onShare?.(msg)}

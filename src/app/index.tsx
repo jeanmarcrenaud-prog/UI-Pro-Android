@@ -1,5 +1,5 @@
 // ─── UI Pro — écran Chat (route /) ────────────────────
-// Copilot local : chat DIRECT avec le serveur Strata de la maison
+// Copilot local : chat DIRECT avec le serveur IA de la maison (Strata ou Basalt)
 // (API compatible OpenAI, Bearer token).
 // Lecture vocale : expo-speech — synthèse TTS locale de l'appareil
 // (aucune requête serveur pour la voix).
@@ -48,7 +48,7 @@ import {
 } from '@/api';
 import { streamChat } from '@/sse';
 import type { StreamStats } from '@/sse';
-import { useT, fmt } from '@/i18n';
+import { useT, fmt, getLang, todayDate } from '@/i18n';
 import { colors, spacing } from '@/theme';
 import type { Msg, ContentPart, ImageAttachment } from '@/types';
 
@@ -90,7 +90,7 @@ export default function ChatScreen() {
 
   // Refs (pas de state -> pas de re-render)
   const tssReqIdRef = useRef(0); // garde anti-callback obsolète du TTS
-  const modelRef = useRef(''); // modèle actif résolu (Strata)
+  const modelRef = useRef(''); // modèle actif résolu (serveur)
   const scrollRef = useRef<FlatList<Msg>>(null);
   const msgSeqRef = useRef(0);
   const messagesRef = useRef<Msg[]>([]);
@@ -183,7 +183,7 @@ export default function ChatScreen() {
     messagesRef.current = messages;
   }, [messages]);
 
-  // Test de santé du serveur Strata
+  // Test de santé du serveur
   const testHealth = useCallback(async () => {
     try {
       const h = await checkHealth(config);
@@ -489,7 +489,14 @@ export default function ChatScreen() {
       .filter((m) => m.content.trim().length > 0)
       .slice(-24)
       .map((m) => ({ role: m.role, content: m.content }));
-    const payload = [...history, { role: 'user' as const, content: userContent }];
+    // Contexte « informé du réel » : date actuelle en tête de chaque requête.
+    // Pas de message `system` côté serveur → un message utilisateur épuré, envoyé
+    // avec la requête mais jamais ajouté à l'historique affiché (messagesRef).
+    const contextMsg = {
+      role: 'user' as const,
+      content: fmt(t.systemDate, { date: todayDate(getLang()) }),
+    };
+    const payload = [contextMsg, ...history, { role: 'user' as const, content: userContent }];
 
     try {
       stats = await streamChat(
@@ -547,6 +554,96 @@ export default function ChatScreen() {
   const stopGeneration = useCallback(() => {
     abortRef.current?.abort();
   }, []);
+
+  // Régénère la dernière réponse : on repart du dernier message utilisateur,
+  // en remplaçant la réponse assistant courante (nouvelle bulle, nouveau botId).
+  const regenerate = useCallback(async () => {
+    if (loading) return;
+    const msgs = messagesRef.current;
+    // retrouve le dernier message utilisateur non vide
+    let lastUserIdx = -1;
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i].role === 'user' && msgs[i].content.trim().length > 0) {
+        lastUserIdx = i;
+        break;
+      }
+    }
+    if (lastUserIdx < 0) return; // rien à régénérer
+    const userMsg = msgs[lastUserIdx];
+    const base = msgs.slice(0, lastUserIdx + 1); // jusqu'au dernier utilisateur inclus
+    const botId = `${Date.now().toString(36)}-${++msgSeqRef.current}`;
+
+    // remplace la réponse courante par une bulle vide
+    setMessages([...base, { id: botId, role: 'assistant', content: '' }]);
+    setLoading(true);
+    setNetworkError(null);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    let acc = ''; // accumulateur streaming
+    let stats: StreamStats | null = null;
+    const patch = (content: string) =>
+      setMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, content } : m)));
+
+    // Historique : base (jusqu'au dernier utilisateur) + contexte date
+    const history = base
+      .filter((m) => m.content.trim().length > 0)
+      .slice(-24)
+      .map((m) => ({ role: m.role, content: m.content }));
+    const contextMsg = {
+      role: 'user' as const,
+      content: fmt(t.systemDate, { date: todayDate(getLang()) }),
+    };
+    // reconstruit le contenu utilisateur (texte seul, ou texte + image)
+    const userContent: string | ContentPart[] = userMsg.image
+      ? [
+          { type: 'text', text: userMsg.content },
+          {
+            type: 'image_url',
+            image_url: {
+              url: `data:${userMsg.image.mimeType};base64,${userMsg.image.base64}`,
+            },
+          },
+        ]
+      : userMsg.content;
+    const payload = [contextMsg, ...history, { role: 'user' as const, content: userContent }];
+
+    try {
+      stats = await streamChat(
+        config,
+        modelRef.current,
+        payload,
+        (chunk) => {
+          acc += chunk;
+          patch(acc);
+        },
+        { signal: controller.signal }
+      );
+      if (!acc) throw new Error('empty');
+    } catch (e: any) {
+      if (e?.name === 'AbortError') {
+        if (acc) patch(acc);
+      } else if (acc) {
+        patch(`${acc}\n\n❌ ${e?.message || t.genericError}`);
+      } else {
+        try {
+          const res: ChatResponse = await sendChat(config, modelRef.current, payload);
+          patch(res.result || res.error || t.emptyResponse);
+        } catch (e2: any) {
+          patch(`❌ ${e2?.message || t.genericError}`);
+        }
+      }
+    } finally {
+      abortRef.current = null;
+      const finalStats = stats ?? undefined;
+      if (finalStats) {
+        setMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, stats: finalStats } : m)));
+      }
+      saveMessages(messagesRef.current);
+      setLoading(false);
+    }
+  }, [loading, config, t]);
 
   // Cleanup à la fermeture : coupe la génération et la lecture vocale
   useEffect(() => {
@@ -630,6 +727,7 @@ export default function ChatScreen() {
               {t.greeting}
             </Text>
             <Text style={styles.greetingSub}>{t.greetingSub}</Text>
+            <Text style={styles.greetingDate}>{fmt(t.greetingDate, { date: todayDate(getLang()) })}</Text>
 
             {/* Une photo en pièce jointe → suggestions lisibles depuis l'image */}
             <Text style={styles.suggestionsTitle}>
@@ -646,11 +744,14 @@ export default function ChatScreen() {
           const isLast = index === messages.length - 1;
           const typing =
             loading && isLast && item.role === 'assistant' && !item.content;
+          // bouton ↻ : dernière bulle assistant, hors génération en cours
+          const canRegenerate = isLast && item.role === 'assistant' && !loading;
           return (
             <MessageBubble
               msg={item}
               onPlayTts={playTss}
               onShare={shareAnswer}
+              onRegenerate={canRegenerate ? regenerate : undefined}
               ttsEnabled={!!healthOk}
               typing={typing}
             />
@@ -713,6 +814,12 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     paddingHorizontal: spacing.xxl,
     lineHeight: 22,
+  },
+  greetingDate: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: spacing.xs,
   },
   errorBanner: {
     paddingHorizontal: spacing.lg,

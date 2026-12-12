@@ -1,10 +1,9 @@
-// ─── API client Strata (connexion directe) ───────────
-// Le téléphone parle directement au serveur Strata de la maison,
-// API compatible OpenAI :
-//   GET  /v1/models           (Bearer) → modèles + statut
-//   POST /v1/chat/completions (Bearer) → chat (stream SSE ou non)
-// Clé API = Bearer token du serveur (même clé que le proxy local).
-
+// ─── API client (Strata ou Basalt — connexion directe) ──
+// Le téléphone parle directement au serveur IA de la maison,
+// API compatible OpenAI (Strata comme Basalt) :
+//   GET  /v1/models           → modèles (+ statut côté Strata)
+//   POST /v1/chat/completions → chat (stream SSE ou non)
+// Clé API envoyée en `x-api-key` (+ Bearer) : acceptée par les deux.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import type { MsgRole, PersistedMsg, ContentPart } from './types';
@@ -15,29 +14,33 @@ const MESSAGES_KEY = 'ui-pro-messages';
 // Clé API : Keystore Android / Keychain iOS — appareil déverrouillé, jamais dans les backups
 const KEY_OPTS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 
+// Moteur connu : Strata (port 47832) ou Basalt (port 8080). Sert d'indice pour
+// l'affichage du moteur ; la détection depuis le serveur prime.
+export const BACKEND_PORTS = { strata: 47832, basalt: 8080 } as const;
+export type BackendKind = keyof typeof BACKEND_PORTS;
+
 export interface ChatConfig {
-  baseUrl: string;        // ex "http://192.168.0.114:47832/v1"
-  apiKey: string;            // Bearer token Strata
+  baseUrl: string;        // ex "http://192.168.0.114:47832/v1" ou "...:8080/v1"
+  apiKey: string;            // clé API du serveur (Strata ou Basalt)
+  backend?: BackendKind;  // moteur choisi par l'utilisateur (indice d'affichage)
   ttsLanguage?: string;   // voix TTS de l'appareil (expo-speech), ex "fr-FR"
   model?: string;         // id de modèle forcé ('' = modèle actif du serveur)
   theme?: 'light' | 'dark'; // thème de l'interface (persisté)
 }
-
 /** Message envoyé au serveur (subset de Msg, sans l'id runtime). Le contenu peut être du texte simple ou un tableau multimodal OpenAI (texte + image_url). */
 export type ChatMessage = { role: MsgRole; content: string | ContentPart[] };
 
-// Modèle exposé par GET /v1/models (serveur Strata)
+// Modèle exposé par GET /v1/models (Strata ou Basalt)
 export interface ModelInfo {
   name: string;         // id du modèle, ex "qwen4-35b-a3b-gsq-rco-iq3_xxs"
-  backend: string;      // "strata"
-  size?: string;        // non exposé par Strata
-  is_loaded?: boolean;  // status.value === 'loaded' → déjà en mémoire
+  backend: string;      // moteur détecté : "strata" (status présent) ou "" (autre)
+  size?: string;        // non exposé par ces serveurs
+  is_loaded?: boolean;  // status.value === 'loaded' → déjà en mémoire (Strata)
 }
-
 // (PersistedMsg : type partagé dans ./types — sans le champ runtime `playing`)
 
 const DEFAULT_CONFIG: ChatConfig = {
-  baseUrl: '', // forcé vide : l'utilisateur doit saisir l'adresse Strata (voir ConfigScreen)
+  baseUrl: '', // forcé vide : l'utilisateur doit saisir l'adresse du serveur (voir ConfigScreen)
   apiKey: '',
 };
 
@@ -50,9 +53,18 @@ export function normalizeBaseUrl(raw: string): string {
   return u;
 }
 
-function strataHeaders(config: ChatConfig): Record<string, string> {
-  // Strata exige `x-api-key` (Bearer seul → 401). Les deux sont envoyés : le
-  // serveur accepte le double header (vérifié) et reste compatible Bearer.
+/** Déduit le moteur depuis le port de l'adresse (indice : 47832=Strata, 8080=Basalt). */
+export function backendFromUrl(raw: string): BackendKind | undefined {
+  const m = (raw || '').trim().match(/:(\d+)/);
+  const port = m ? Number(m[1]) : NaN;
+  if (port === BACKEND_PORTS.strata) return 'strata';
+  if (port === BACKEND_PORTS.basalt) return 'basalt';
+  return undefined;
+}
+
+function authHeaders(config: ChatConfig): Record<string, string> {
+  // Strata exige `x-api-key` (Bearer seul → 401) ; Basalt aussi. Les deux sont
+  // envoyés : le serveur accepte le double header et reste compatible Bearer.
   return config.apiKey
     ? { 'x-api-key': config.apiKey, Authorization: `Bearer ${config.apiKey}` }
     : {};
@@ -76,9 +88,12 @@ export async function loadConfig(): Promise<ChatConfig> {
         typeof parsed.ttsLanguage === 'string' && parsed.ttsLanguage ? parsed.ttsLanguage : 'fr-FR';
       const model = typeof parsed.model === 'string' && parsed.model ? parsed.model : undefined;
       const theme = typeof parsed.theme === 'string' && parsed.theme ? parsed.theme : 'light';
+      const backend =
+        parsed.backend === 'strata' || parsed.backend === 'basalt' ? parsed.backend : undefined;
       return {
         baseUrl: normalizeBaseUrl(typeof parsed.baseUrl === 'string' ? parsed.baseUrl : ''),
         apiKey,
+        backend,
         ttsLanguage,
         model,
         theme,
@@ -97,6 +112,7 @@ export async function saveConfig(config: ChatConfig): Promise<void> {
       CONFIG_KEY,
       JSON.stringify({
         baseUrl: normalizeBaseUrl(config.baseUrl),
+        backend: config.backend,
         ttsLanguage: config.ttsLanguage,
         model: config.model,
         theme: config.theme,
@@ -281,7 +297,7 @@ export interface ChatResponse {
 
 export interface LlmInfo {
   model: string;    // modèle actif résolu (choix config > loaded > premier)
-  provider: string; // "strata"
+  provider: string; // moteur détecté : "strata", "basalt" ou "" (inconnu)
 }
 
 // ─── Fetch avec timeout (Android n'a pas de timeout par défaut sur fetch) ──
@@ -318,7 +334,7 @@ export async function sendChat(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...strataHeaders(config),
+        ...authHeaders(config),
       },
       body: JSON.stringify({ messages, stream: false, ...(model ? { model } : {}) }),
     },
@@ -326,7 +342,7 @@ export async function sendChat(
   );
 
   if (res.status === 401 || res.status === 403) {
-    throw new Error('Clé API invalide (401/403) — vérifie la clé Strata');
+    throw new Error('Clé API invalide (401/403) — vérifie la clé du serveur');
   }
   if (!res.ok) {
     let detail = `Erreur ${res.status}`;
@@ -359,7 +375,7 @@ export async function checkHealth(
   try {
     const res = await fetchWithTimeout(
       `${base}/models`,
-      { method: 'GET', headers: strataHeaders(config) },
+      { method: 'GET', headers: authHeaders(config) },
       TIMEOUT_MS.health,
     );
     const d: any = await res.json().catch(() => null);
@@ -381,9 +397,9 @@ export async function checkHealth(
 // ─── Modèles exposés : GET /v1/models ────────────────
 
 /**
- * Liste des modèles du serveur Strata (GET /v1/models, OpenAI).
- * is_loaded indique `status.value === 'loaded'` — déjà en mémoire,
- * donc sans délai de chargement (choix recommandé pour la rapidité).
+ * Liste des modèles du serveur (GET /v1/models, OpenAI) — Strata ou Basalt.
+ * Le moteur est détecté depuis la réponse : Strata expose `status.value ===
+ * 'loaded'` (déjà en mémoire, donc sans délai de chargement) ; Basalt non.
  * Ne lève jamais — renvoie une liste vide défensive si injoignable.
  */
 export async function fetchModels(config: ChatConfig): Promise<ModelInfo[]> {
@@ -392,16 +408,18 @@ export async function fetchModels(config: ChatConfig): Promise<ModelInfo[]> {
   try {
     const res = await fetchWithTimeout(
       `${base}/models`,
-      { method: 'GET', headers: strataHeaders(config) },
+      { method: 'GET', headers: authHeaders(config) },
       TIMEOUT_MS.health,
     );
     if (!res.ok) return [];
     const d: any = await res.json().catch(() => null);
     const arr: any[] = Array.isArray(d?.data) ? d.data : [];
+    // Strata expose `status` sur chaque modèle ; Basalt (OpenAI pur) non.
+    const backend = arr.some((m) => m && typeof m === 'object' && 'status' in m) ? 'strata' : '';
     return arr
       .map((m) => {
         const name = typeof m?.id === 'string' ? m.id.trim() : '';
-        return { name, backend: 'strata', is_loaded: m?.status?.value === 'loaded' };
+        return { name, backend, is_loaded: m?.status?.value === 'loaded' };
       })
       .filter((m) => m.name);
   } catch {
@@ -418,12 +436,15 @@ export function resolveActiveModel(config: ChatConfig, models: ModelInfo[]): str
 }
 
 /**
- * LLM actif affiché (header) : modèle résolu + moteur ("strata").
+ * LLM actif affiché (header) : modèle résolu + moteur détecté (Strata/Basalt).
  * Ne lève jamais : renvoie `null` si aucun modèle n'est exposé.
  */
 export async function fetchLlmInfo(config: ChatConfig): Promise<LlmInfo | null> {
   const models = await fetchModels(config);
   const model = resolveActiveModel(config, models);
   if (!model) return null;
-  return { model, provider: 'strata' };
+  // Moteur : détection serveur (Strata expose `status`), sinon indice port/choix.
+  const detected = models.find((m) => m.name === model)?.backend;
+  const provider = detected || backendFromUrl(config.baseUrl) || config.backend || '';
+  return { model, provider };
 }
