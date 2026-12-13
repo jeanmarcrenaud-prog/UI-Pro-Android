@@ -92,7 +92,7 @@ export default function ConfigScreen() {
     // Normalisation de l'URL (M3) : schéma + suffixe /v1 unique
     const u = baseUrl.trim().replace(/\/+$/, '');
     const url = /^https?:\/\//i.test(u) ? u : `http://${u}`;
-    if (!/^https?:\/\/[^\s]+:\d+(\/v1)?$/i.test(url)) {
+    if (!/^https?:\/\/[^\s]+(:\d+)?(\/v1)?$/i.test(url)) {
       // React Native n'a pas de `alert()` global : on utilise Alert.alert
       Alert.alert(t.configTitle, t.urlInvalid);
       return;
