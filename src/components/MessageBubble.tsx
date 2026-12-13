@@ -67,11 +67,11 @@ export default function MessageBubble({
           {onRegenerate ? (
             <TouchableOpacity
               onPress={() => onRegenerate(msg)}
-              style={styles.iconBtn}
+              style={[styles.iconBtn, styles.iconBtnRegenerate]}
               accessibilityRole="button"
               accessibilityLabel={t.regenerate}
             >
-              <Text style={styles.iconGlyph}>↻</Text>
+              <Text style={styles.iconGlyph}>🔄</Text>
             </TouchableOpacity>
           ) : null}
           {/* Partage de la réponse, puis voix à droite (icônes à gauche, locuteur à droite) */}
@@ -155,6 +155,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconBtnPush: { marginLeft: 'auto' },
+  // Bouton régénérer : fond marqué pour être visible sur tout appareil
+  iconBtnRegenerate: { backgroundColor: colors.accentFill },
   iconBtnActive: { backgroundColor: colors.accentSoft },
   iconGlyph: { fontSize: 16 },
 });

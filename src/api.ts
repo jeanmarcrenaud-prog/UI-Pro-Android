@@ -414,11 +414,11 @@ export async function fetchModels(config: ChatConfig): Promise<ModelInfo[]> {
     if (!res.ok) return [];
     const d: any = await res.json().catch(() => null);
     const arr: any[] = Array.isArray(d?.data) ? d.data : [];
-    // Strata expose `status` sur chaque modèle ; Basalt (OpenAI pur) non.
-    const backend = arr.some((m) => m && typeof m === 'object' && 'status' in m) ? 'strata' : '';
+    // Basalt signale owned_by 'basalt' ; Strata non → par défaut 'strata'
     return arr
       .map((m) => {
         const name = typeof m?.id === 'string' ? m.id.trim() : '';
+        const backend = m && typeof m === 'object' && m.owned_by === 'basalt' ? 'basalt' : 'strata';
         return { name, backend, is_loaded: m?.status?.value === 'loaded' };
       })
       .filter((m) => m.name);
