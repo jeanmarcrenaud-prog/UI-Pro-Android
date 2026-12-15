@@ -3,11 +3,11 @@
 // dans le chat : la demande est posée en storage puis consommée par / (l'écran
 // de chat relit `takeRestoreRequest` quand il reprend le focus).
 import { useCallback, useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { clearSessions, deleteSession, listSessions, setRestoreRequest, type Session } from '@/api';
+import { clearSessions, deleteSession, listSessions, setRestoreRequest, setSessionTitle, type Session } from '@/api';
 import { fmt, useT } from '@/i18n';
 import { colors, radius, spacing } from '@/theme';
 import { TopMenu } from '@/components/TopMenu';
@@ -45,6 +45,9 @@ export default function HistoryScreen() {
     [router],
   );
 
+  const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null);
+  const [editValue, setEditValue] = useState('');
+
   const removeSession = useCallback(
     async (session: Session) => {
       await deleteSession(session.id);
@@ -52,6 +55,19 @@ export default function HistoryScreen() {
     },
     [refresh],
   );
+
+  const renameSession = useCallback(
+    async (session: Session, newTitle: string) => {
+      await setSessionTitle(session.id, newTitle);
+      setRenameTarget(null);
+      await refresh();
+    },
+    [refresh],
+  );
+
+  const cancelRename = useCallback(() => {
+    setRenameTarget(null);
+  }, []);
 
   const confirmClearAll = useCallback(() => {
     Alert.alert(t.historyClearAll, t.historyClearMessage, [
@@ -119,35 +135,84 @@ export default function HistoryScreen() {
         contentContainerStyle={styles.list}
         ItemSeparatorComponent={() => <View style={styles.sep} />}
         ListEmptyComponent={<Text style={styles.empty}>{t.historyEmpty}</Text>}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.row}
-            activeOpacity={0.7}
-            onPress={() => void openSession(item)}
-            accessibilityRole="button"
-            accessibilityLabel={item.title}
-          >
-            <View style={styles.rowText}>
-              <Text style={styles.rowTitle} numberOfLines={2}>
-                {item.title}
-              </Text>
-              <Text style={styles.rowMeta}>
-                {formatDate(item.updatedAt)} ·{' '}
-                {fmt(t.historyMsgCount, { n: String(item.count) })}
-              </Text>
-            </View>
+        renderItem={({ item }) => {
+          const editing = renameTarget?.id === item.id;
 
+          return (
             <TouchableOpacity
-              onPress={() => void removeSession(item)}
-              style={styles.iconBtn}
-              hitSlop={hit}
+              style={styles.row}
+              activeOpacity={0.7}
+              onPress={() => void openSession(item)}
               accessibilityRole="button"
-              accessibilityLabel={t.historyDelete}
+              accessibilityLabel={item.title}
             >
-              <Text style={styles.dangerIcon}>🗑</Text>
+              {editing ? (
+                <View style={[styles.rowText, { flex: 1 }]}>
+                  <TextInput
+                    style={[styles.rowTitle, styles.editInput]}
+                    value={editing ? editValue : item.title}
+                    onChangeText={setEditValue}
+                    autoFocus
+                    maxLength={80}
+                    returnKeyType="done"
+                    onSubmitEditing={() =>
+                      void renameSession(item, editValue.trim() || item.title)
+                    }
+                  />
+                  <View style={styles.editActions}>
+                    <TouchableOpacity
+                      style={styles.iconBtn}
+                      onPress={() => void renameSession(item, editValue.trim() || item.title)}
+                      accessibilityLabel={t.historyRenameSaved}
+                    >
+                      <Text style={styles.doneIcon}>✓</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.iconBtn}
+                      onPress={cancelRename}
+                      accessibilityLabel={t.cancel}
+                    >
+                      <Text style={styles.cancelIcon}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.rowText}>
+                  <Text style={styles.rowTitle} numberOfLines={2}>
+                    {item.title}
+                  </Text>
+                  <Text style={styles.rowMeta}>
+                    {formatDate(item.updatedAt)} ·{' '}
+                    {fmt(t.historyMsgCount, { n: String(item.count) })}
+                  </Text>
+                </View>
+              )}
+
+              <View style={styles.rowActions}>
+                <TouchableOpacity
+                  style={styles.iconBtn}
+                  onPress={() => {
+                    setRenameTarget({ id: item.id, title: item.title });
+                    setEditValue(item.title);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={t.historyRename}
+                >
+                  <Text style={styles.editIcon}>📝</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => void removeSession(item)}
+                  style={styles.iconBtn}
+                  hitSlop={hit}
+                  accessibilityRole="button"
+                  accessibilityLabel={t.historyDelete}
+                >
+                  <Text style={styles.dangerIcon}>🗑</Text>
+                </TouchableOpacity>
+              </View>
             </TouchableOpacity>
-          </TouchableOpacity>
-        )}
+          );
+        }}
       />
 
       {/* ☰ depuis l'historique : accueil / préférences / historique */}
@@ -183,7 +248,24 @@ const styles = StyleSheet.create({
     minHeight: 68,
   },
   rowText: { flex: 1, gap: 4 },
+  rowActions: { gap: 8 },
   rowTitle: { fontSize: 15, lineHeight: 20, color: colors.textPrimary },
+  editInput: {
+    fontSize: 15,
+    lineHeight: 20,
+    color: colors.textPrimary,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.accentFill,
+    borderRadius: radius.md,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    flex: 1,
+  },
+  editActions: { flexDirection: 'row', gap: 6 },
+  doneIcon: { fontSize: 16, color: colors.success },
+  cancelIcon: { fontSize: 16, color: colors.textSecondary },
+  editIcon: { fontSize: 16 },
   rowMeta: { fontSize: 12, color: colors.textSecondary },
   empty: { textAlign: 'center', color: colors.textSecondary, paddingVertical: spacing.xl },
 });

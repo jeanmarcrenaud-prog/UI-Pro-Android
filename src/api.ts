@@ -247,6 +247,19 @@ export async function deleteSession(id: string): Promise<void> {
   }
 }
 
+/** Renomme une session archivée (idempotent : upsert par id). */
+export async function setSessionTitle(id: string, newTitle: string): Promise<void> {
+  try {
+    const all = await listSessions();
+    const next = all.map((s) =>
+      s.id === id ? { ...s, title: newTitle.trim().slice(0, 80) || s.title, updatedAt: Date.now() } : s,
+    );
+    await AsyncStorage.setItem(SESSIONS_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function clearSessions(): Promise<void> {
   try {
     await AsyncStorage.removeItem(SESSIONS_KEY);
