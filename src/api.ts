@@ -300,23 +300,72 @@ export interface LlmInfo {
   provider: string; // moteur détecté : "strata", "basalt" ou "" (inconnu)
 }
 
-// ─── Fetch avec timeout (Android n'a pas de timeout par défaut sur fetch) ──
+// ─── Fetch avec timeout + retry (Android n'a pas de timeout par défaut sur fetch) ──
 
 const TIMEOUT_MS = { chat: 120_000, health: 10_000 };
 
-async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } catch (e: any) {
-    if (e?.name === 'AbortError') {
-      throw new Error(`Délai dépassé (${Math.round(timeoutMs / 1000)}s) — serveur injoignable ?`);
-    }
-    throw e;
-  } finally {
-    clearTimeout(timer);
+/** Classification des erreurs réseau pour affichage utilisateur. */
+export type NetworkErrorKind = 'dns' | 'timeout' | 'refused' | 'server' | 'rate-limit' | 'unknown';
+
+interface ClassifiedError {
+  kind: NetworkErrorKind;
+  message: string;
+}
+
+/** Classifie une erreur fetch en type exploitable (DNS, timeout, refused, etc.). */
+function classifyNetworkError(e: any): ClassifiedError {
+  if (e?.name === 'AbortError') {
+    return { kind: 'timeout', message: 'Délai dépassé — serveur injoignable ?' };
   }
+  const msg = String(e?.message || '');
+  if (msg.includes('ENOTFOUND') || msg.includes('getaddrinfo')) {
+    return { kind: 'dns', message: 'DNS non résolu — vérifie l\'adresse du serveur' };
+  }
+  if (msg.includes('ECONNREFUSED')) {
+    return { kind: 'refused', message: 'Connexion refusée — serveur éteint ou port bloqué ?' };
+  }
+  if (msg.includes('ETIMEDOUT') || msg.includes('timeout')) {
+    return { kind: 'timeout', message: 'Timeout réseau — le serveur ne répond pas' };
+  }
+  return { kind: 'unknown', message: 'Erreur réseau — vérifie ta connexion' };
+}
+
+/** Retente une requête avec backoff exponentiel (3 tentatives max). */
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  maxRetries: number = 3,
+): Promise<Response> {
+  let lastError: any = null;
+  const backoffs = [2000, 5000, 15000]; // ms entre chaque tentative
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { ...init, signal: controller.signal });
+        clearTimeout(timer);
+        return res;
+      } catch (e: any) {
+        clearTimeout(timer);
+        throw e;
+      }
+    } catch (e: any) {
+      lastError = e;
+      // Ne pas retenter si erreur 4xx (clé invalide, etc.) — seulement 5xx ou réseau
+      if (e?.name !== 'AbortError' && e?.status && e.status >= 400 && e.status < 500) {
+        throw e;
+      }
+      if (attempt === maxRetries) break;
+      // Attente avant la prochaine tentative
+      await new Promise((resolve) => setTimeout(resolve, backoffs[attempt] || 15000));
+    }
+  }
+  // Toutes les tentatives ont échoué : classer et lever l'erreur
+  const classified = classifyNetworkError(lastError);
+  throw new Error(`${classified.message} (${maxRetries + 1} tentatives)`);
 }
 
 // ─── Chat : POST /v1/chat/completions (non-streamé) ──
@@ -328,7 +377,7 @@ export async function sendChat(
 ): Promise<ChatResponse> {
   const base = normalizeBaseUrl(config.baseUrl);
   if (!base) throw new Error('URL du serveur manquante');
-  const res = await fetchWithTimeout(
+  const res = await fetchWithRetry(
     `${base}/chat/completions`,
     {
       method: 'POST',
@@ -339,6 +388,7 @@ export async function sendChat(
       body: JSON.stringify({ messages, stream: false, ...(model ? { model } : {}) }),
     },
     TIMEOUT_MS.chat,
+    1, // retry unique pour le chat (éviter trop long)
   );
 
   if (res.status === 401 || res.status === 403) {
@@ -373,10 +423,11 @@ export async function checkHealth(
   const base = normalizeBaseUrl(config.baseUrl);
   if (!base) return null;
   try {
-    const res = await fetchWithTimeout(
+    const res = await fetchWithRetry(
       `${base}/models`,
       { method: 'GET', headers: authHeaders(config) },
       TIMEOUT_MS.health,
+      2, // 2 retries pour la santé (rapide)
     );
     const d: any = await res.json().catch(() => null);
     const models = Array.isArray(d?.data) ? d.data.length : 0;
@@ -406,10 +457,11 @@ export async function fetchModels(config: ChatConfig): Promise<ModelInfo[]> {
   const base = normalizeBaseUrl(config.baseUrl);
   if (!base) return [];
   try {
-    const res = await fetchWithTimeout(
+    const res = await fetchWithRetry(
       `${base}/models`,
       { method: 'GET', headers: authHeaders(config) },
       TIMEOUT_MS.health,
+      2, // 2 retries pour les modèles
     );
     if (!res.ok) return [];
     const d: any = await res.json().catch(() => null);

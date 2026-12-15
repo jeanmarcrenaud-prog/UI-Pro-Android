@@ -6,6 +6,21 @@
 import type { ChatConfig, ChatMessage } from './api';
 import { normalizeBaseUrl } from './api';
 
+/** Classification rapide des erreurs réseau pour SSE. */
+function classifySseError(e: any): string {
+  const msg = String(e?.message || '');
+  if (msg.includes('ENOTFOUND') || msg.includes('getaddrinfo')) {
+    return 'DNS non résolu — vérifie l\'adresse du serveur';
+  }
+  if (msg.includes('ECONNREFUSED')) {
+    return 'Connexion refusée — serveur éteint ou port bloqué ?';
+  }
+  if (msg.includes('ETIMEDOUT') || msg.includes('timeout')) {
+    return 'Timeout réseau — le serveur ne répond pas';
+  }
+  return 'Réseau — serveur injoignable ?';
+}
+
 export class StreamAbortedError extends Error {
   constructor() {
     super('Génération interrompue');
@@ -159,13 +174,23 @@ export function streamChat(
         } catch {
           /* corps non-JSON */
         }
+        // Si erreur 5xx, ajouter un message plus précis
+        if (xhr.status >= 500) {
+          msg = `Serveur indisponible (${xhr.status}) — réessaie dans quelques instants`;
+        }
         finish(new Error(msg));
         return;
       }
       processLines(); // vider le buffer restant avant la résolution
       finish();
     };
-    xhr.onerror = () => finish(new Error('Réseau — serveur injoignable ?'));
+    xhr.onerror = () => {
+      const classified = classifySseError({ message: 'network' });
+      finish(new Error(classified));
+    };
+    xhr.ontimeout = () => {
+      finish(new Error('Timeout réseau — le serveur ne répond pas'));
+    };
     xhr.onabort = () => finish(new StreamAbortedError());
 
     const signal = options?.signal;
